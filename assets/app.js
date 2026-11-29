@@ -365,7 +365,6 @@
     try {
       var items = await loadPending();
       var n = items.length;
-      if (S.me.is_admin) { try { var cw = await q(sb.from('content_posts').select('id').eq('status', 'waiting').limit(200)); n += cw.length; } catch (e) { /* before upgrade 7 */ } }
       var b = document.getElementById('appr-badge');
       if (b) { b.textContent = n; b.hidden = n === 0; }
     } catch (e) { /* badge is optional */ }
@@ -405,8 +404,8 @@
   function rerender() { route(); refreshBadge(); }
 
   // ---------- day status for the calendar ----------
-  function buildDayStatus(person, checkins, tasks, events, posts) {
-    var ci = {}, sub = {}, done = contentDays(posts, person.id);
+  function buildDayStatus(person, checkins, tasks, events) {
+    var ci = {}, sub = {}, done = {};
     (events || []).forEach(function (e) {
       if (e.status === 'approved') done[e.day] = true;
       else if (e.status === 'pending' && e.person === person.id) sub[e.day] = true;
@@ -511,12 +510,11 @@
       q(sb.from('tasks').select('*').eq('assignee', pid).order('created_at', { ascending: false }).limit(400)),
       showCal ? q(sb.from('checkins').select('*').eq('person', pid).gte('day', from).lte('day', to).order('day', { ascending: false })) : Promise.resolve([]),
       (p.is_student_lead && !S.noUpgrade) ? q(sb.from('events').select('*').or('person.eq.' + pid + ',collab_with.cs.{' + pid + '}').order('day', { ascending: false }).limit(500)) : Promise.resolve([]),
-      (p.is_student_lead && !S.noUpgrade) ? q(sb.from('events').select('person,collab_with,status,type,points,attendees,day').eq('status', 'approved').gte('day', today().slice(0, 7) + '-01')) : Promise.resolve([]),
-      (showCal && amContent() && (p.is_admin || p.is_team)) ? q(sb.from('content_posts').select('people,status,submitted_at,approved_at,day').eq('status', 'approved').contains('people', [pid]).limit(2000)) : Promise.resolve([])
+      (p.is_student_lead && !S.noUpgrade) ? q(sb.from('events').select('person,collab_with,status,type,points,attendees,day').eq('status', 'approved').gte('day', today().slice(0, 7) + '-01')) : Promise.resolve([])
     ]);
     if (my !== seq) return;
     var tasks = res[0], checkins = res[1], myEvents = res[2], monthEvents = res[3];
-    var statusOf = buildDayStatus(p, checkins, tasks, myEvents, res[4]);
+    var statusOf = buildDayStatus(p, checkins, tasks, myEvents);
     var thisMonth = monthCounts(statusOf, today().slice(0, 7));
 
     var open = tasks.filter(function (t) { return t.status === 'todo' || t.status === 'in_progress' || t.status === 'waiting'; });
@@ -878,7 +876,6 @@
       q(sb.from('tasks').select('*').eq('status', 'done').not('verified_at', 'is', null).order('verified_at', { ascending: false }).limit(25)),
       S.noUpgrade ? Promise.resolve([]) : q(sb.from('events').select('*').in('status', ['approved', 'sent_back']).not('verified_at', 'is', null).order('verified_at', { ascending: false }).limit(25))
     ]);
-    var ctWait = S.me.is_admin ? await q(sb.from('content_posts').select('*').eq('status', 'waiting').order('submitted_at').limit(200)) : [];
     if (my !== seq) return;
     var items = res[0];
     var teamN = items.filter(function (i) { return !isLeadOnly(i.p); }).length;
@@ -896,9 +893,7 @@
       '<div class="stat" style="background:var(--pink)"><b>' + (items.length - teamN) + '</b><span style="color:var(--ink)">Student Leads</span></div></div>' +
       '<div class="sec-h"><h2>Waiting for you</h2>' + (items.length > 1 ? '<button class="btn sm" data-action="approve-all">Approve all</button>' : '') + '</div>';
     h += items.length ? '<div class="stack">' + items.map(approvalCard).join('') + '</div>' :
-      (ctWait.length ? '' : '<div class="card empty">All caught up. Nothing is waiting for you.</div>');
-    if (ctWait.length) h += '<div class="sec-h"><h2>Content waiting for approval</h2><span class="muted small" style="font-weight:600">' + ctWait.length + '</span></div>' +
-      '<div class="card flush list">' + ctWait.map(ctRow).join('') + '</div>';
+      '<div class="card empty">All caught up. Nothing is waiting for you.</div>';
 
     h += '<div class="sec-h"><h2>Recently verified</h2></div><div class="card flush list">' +
       (recent.length ? recent.map(function (r) {
@@ -956,15 +951,13 @@
       q(sb.from('tasks').select('assignee,status').neq('status', 'done').limit(2000)),
       q(sb.from('checkins').select('person,day,status').gte('day', month + '-01').limit(5000)),
       S.noUpgrade ? Promise.resolve([]) : q(sb.from('events').select('person,collab_with,day').eq('status', 'approved').gte('day', month + '-01').limit(5000)),
-      q(sb.from('tasks').select('assignee,submitted_at').eq('status', 'done').gte('submitted_at', month + '-01T00:00:00').limit(5000)),
-      amContent() ? q(sb.from('content_posts').select('people,status,submitted_at,approved_at,day').eq('status', 'approved').gte('approved_at', addDays(month + '-01', -40) + 'T00:00:00').limit(5000)) : Promise.resolve([])
+      q(sb.from('tasks').select('assignee,submitted_at').eq('status', 'done').gte('submitted_at', month + '-01T00:00:00').limit(5000))
     ]);
     if (my !== seq) return;
     var open = {}, waiting = {}, worked = {}, todayCi = {}, wd = {};
     function mark(pid, d) { if (pid && d && d.slice(0, 7) === month && d <= today()) (wd[pid] = wd[pid] || {})[d] = 1; }
     res[2].forEach(function (e) { creditedIds(e).forEach(function (pid) { mark(pid, e.day); }); });
     res[3].forEach(function (t) { mark(t.assignee, tsDay(t.submitted_at)); });
-    res[4].forEach(function (cp) { (cp.people || []).forEach(function (pid) { mark(pid, tsDay(cp.submitted_at) || tsDay(cp.approved_at) || cp.day); }); });
     res[0].forEach(function (t) {
       if (t.status === 'submitted') waiting[t.assignee] = (waiting[t.assignee] || 0) + 1;
       else open[t.assignee] = (open[t.assignee] || 0) + 1;
@@ -1439,9 +1432,9 @@
     if (amContent()) {
       var tc = res[14] || [], tcToday = tc.filter(function (x) { return x.day === today(); }), tcTom = tc.filter(function (x) { return x.day !== today(); });
       h += '<div class="sec-h"><h2>Today\'s content</h2><a class="linkbtn" href="#/content">Content calendar</a></div>' +
-        '<div class="card flush list">' + (tcToday.length ? tcToday.map(ctRow).join('') :
-          '<div class="empty">Nothing planned for today. <button class="linkbtn" data-action="ct-new" data-day="' + today() + '">Add a post</button></div>') +
-        (tcTom.length ? '<div class="muted tiny" style="padding:10px 16px 0;font-weight:700">Tomorrow</div>' + tcTom.map(ctRow).join('') : '') + '</div>';
+        (tcToday.length ? '<div class="stack" style="gap:10px">' + tcToday.map(ctCard).join('') + '</div>' :
+          '<div class="card empty">Nothing assigned for today. <button class="linkbtn" data-action="ct-new" data-day="' + today() + '">Assign now</button></div>') +
+        (tcTom.length ? '<div class="muted small" style="font-weight:700;margin:2px 2px -4px">Tomorrow</div><div class="card flush list">' + tcTom.map(ctRow).join('') + '</div>' : '');
     }
     if (S.me.is_admin) h += weeklySummary(res[9], res[10], res[11], res[12]) + pendingFromTeam(res[9]);
 
@@ -1575,88 +1568,101 @@
   // ---------- content calendar (admins and the paid team) ----------
   var CT_FORMATS = [['reel', 'Reel', 'Reels'], ['post', 'Post', 'Posts'], ['carousel', 'Carousel', 'Carousels'], ['story', 'Story', 'Stories'], ['short', 'Short', 'Shorts'], ['long', 'Long video', 'Long videos']];
   var CT_FMT = {}; CT_FORMATS.forEach(function (f) { CT_FMT[f[0]] = f; });
-  var CT_STATUS = {
-    scripting: { label: 'Scripting', cls: '' },
-    shooting: { label: 'Shooting', cls: 'sky' },
-    editing: { label: 'Editing', cls: 'sky' },
-    waiting: { label: 'Waiting for approval', cls: 'warn' },
-    sent_back: { label: 'Sent back', cls: 'bad' },
-    approved: { label: 'Approved', cls: 'ok' }
-  };
   var CT_PLAT = [['ig', 'Instagram', 'IG'], ['li', 'LinkedIn', 'LI'], ['yt', 'YouTube', 'YT']];
   var CT_PST = { pending: 'Pending', posted: 'Posted', na: 'Not suitable' };
   function amContent() { return !!(S.me && (S.me.is_admin || S.me.is_team)); }
   function contentPeople() { return S.people.filter(function (p) { return p.active && (p.is_admin || p.is_team); }); }
-  function ctDone(p) { return p.status === 'approved' && CT_PLAT.every(function (x) { return p[x[0]] !== 'pending'; }); }
-  function ctStage(p) {
-    if (ctDone(p)) return 'done';
-    if (p.day < today()) return 'late';
-    if (p.status === 'approved') return 'ok';
-    if (p.status === 'waiting') return 'wait';
-    if (p.status === 'sent_back') return 'late';
-    return 'plan';
-  }
+  function ctDone(p) { return CT_PLAT.every(function (x) { return p[x[0]] !== 'pending'; }); }
+  function fmtName(p) { return CT_FMT[p.format] ? CT_FMT[p.format][1] : p.format; }
+  function whoNames(p) { return (p.people || []).map(function (id) { return S.byId[id]; }).filter(Boolean).map(function (x) { return first(x.name); }); }
   function ctChip(p) {
     if (ctDone(p)) return '<span class="chip" style="background:var(--lime)">Posted</span>';
-    var s = CT_STATUS[p.status] || { label: p.status, cls: '' };
-    var late = p.day < today() ? '<span class="chip bad">Late</span>' : '';
-    return '<span class="chip ' + s.cls + '">' + esc(s.label) + '</span>' + late;
+    var n = CT_PLAT.filter(function (x) { return p[x[0]] === 'posted'; }).length;
+    return (n ? '<span class="chip ok">' + n + ' posted</span>' : '<span class="chip">Planned</span>') +
+      (p.day < today() ? '<span class="chip bad">Late</span>' : '');
   }
   function ctPlatChips(p) {
-    if (p.status !== 'approved') return '';
     return CT_PLAT.map(function (x) {
       var v = p[x[0]];
       return '<span class="chip ' + (v === 'posted' ? 'ok' : v === 'na' ? '' : 'warn') + '" title="' + x[1] + '">' + x[2] + ' ' + (v === 'posted' ? 'posted' : v === 'na' ? 'skip' : 'pending') + '</span>';
     }).join('');
   }
+  function cacheCt(p) { S.ctCache = S.ctCache || {}; S.ctCache[p.id] = p; }
+  // one line in a list; opens the day
   function ctRow(p) {
-    S.ctCache = S.ctCache || {}; S.ctCache[p.id] = p;
-    var who = (p.people || []).map(function (id) { return S.byId[id]; }).filter(Boolean);
-    return '<button class="ct-row" data-action="ct-open" data-id="' + p.id + '">' +
-      '<span class="ct-fmt">' + esc(CT_FMT[p.format] ? CT_FMT[p.format][1] : p.format) + '</span>' +
+    cacheCt(p);
+    var who = whoNames(p);
+    return '<button class="ct-row" data-action="ct-day" data-day="' + p.day + '">' +
+      '<span class="ct-fmt f-' + esc(p.format) + '">' + esc(fmtName(p)) + '</span>' +
       '<span style="flex:1;min-width:0;text-align:left"><span class="nm" style="display:block;font-size:14.5px">' + esc(p.title) + '</span>' +
       '<span class="row wrap" style="gap:5px;margin-top:5px">' + ctChip(p) + ctPlatChips(p) + '</span>' +
-      (who.length ? '<span class="muted tiny" style="display:block;margin-top:4px">' + esc(who.map(function (x) { return first(x.name); }).join(', ')) + '</span>' : '') +
+      '<span class="muted tiny" style="display:block;margin-top:4px">' + esc((who.length ? who.join(', ') + ' · ' : '') + 'added by ' + firstOf(p.created_by)) + '</span>' +
       '</span><span class="muted tiny" style="white-space:nowrap">' + esc(fmtDay(p.day)) + '</span></button>';
+  }
+  // full card with one-tap platform buttons (day pop-up and Home)
+  function ctCard(p) {
+    cacheCt(p);
+    var who = whoNames(p), desc = (p.script || '').trim();
+    var h = '<div class="ct-card"><div class="row between" style="align-items:flex-start;gap:8px"><div style="min-width:0">' +
+      '<span class="ct-fmt f-' + esc(p.format) + '">' + esc(fmtName(p)) + '</span>' +
+      '<div class="nm" style="font-size:16px;margin-top:6px">' + esc(p.title) + '</div></div>' +
+      '<button class="btn sm" data-action="ct-open" data-id="' + p.id + '">Open</button></div>';
+    if (desc) h += '<div class="small ct-desc">' + esc(desc.length > 180 ? desc.slice(0, 180) + '...' : desc) + '</div>';
+    h += '<div class="muted tiny">' + esc((who.length ? 'Assigned to ' + who.join(', ') + ' · ' : '') + 'Added by ' + firstOf(p.created_by)) + '</div>';
+    if (p.files_link) h += '<a class="linkbtn tiny" style="align-self:flex-start" href="' + esc(/^https?:\/\//i.test(p.files_link) ? p.files_link : 'https://' + p.files_link) + '" target="_blank" rel="noopener">Open files</a>';
+    h += '<div class="ct-plats-list">' + CT_PLAT.map(function (x) {
+      var k = x[0], v = p[k], line;
+      if (v === 'posted') line = '<span class="chip ok">Posted</span><span class="muted tiny" style="flex:1">by ' + esc(firstOf(p[k + '_by'])) + ', ' + esc(fmtWhen(p[k + '_at'])) + '</span>' +
+        '<button class="linkbtn tiny" data-action="ct-plat" data-id="' + p.id + '" data-k="' + k + '" data-v="pending">Undo</button>';
+      else if (v === 'na') line = '<span class="chip">Not suitable</span><span style="flex:1"></span><button class="linkbtn tiny" data-action="ct-plat" data-id="' + p.id + '" data-k="' + k + '" data-v="pending">Undo</button>';
+      else line = '<span style="flex:1"></span>' +
+        '<button class="btn sm primary" data-action="ct-plat" data-id="' + p.id + '" data-k="' + k + '" data-v="posted">Mark posted</button>' +
+        '<button class="linkbtn tiny" data-action="ct-plat" data-id="' + p.id + '" data-k="' + k + '" data-v="na">Not suitable</button>';
+      return '<div class="ct-pl"><b>' + x[1] + '</b>' + line + '</div>';
+    }).join('') + '</div></div>';
+    return h;
   }
   function ctTally(posts, targets) {
     var t = {};
     CT_FORMATS.forEach(function (f) { t[f[0]] = { planned: 0, done: 0, target: targets[f[0]] || 0 }; });
     var plat = {}; CT_PLAT.forEach(function (x) { plat[x[0]] = { posted: 0, pending: 0 }; });
-    var waiting = 0, done = 0;
+    var done = 0;
     posts.forEach(function (p) {
       var f = t[p.format]; if (f) { f.planned++; if (ctDone(p)) f.done++; }
       if (ctDone(p)) done++;
-      if (p.status === 'waiting') waiting++;
-      if (p.status === 'approved') CT_PLAT.forEach(function (x) { if (p[x[0]] === 'posted') plat[x[0]].posted++; else if (p[x[0]] === 'pending') plat[x[0]].pending++; });
+      CT_PLAT.forEach(function (x) { if (p[x[0]] === 'posted') plat[x[0]].posted++; else if (p[x[0]] === 'pending') plat[x[0]].pending++; });
     });
-    return { f: t, plat: plat, waiting: waiting, done: done, total: posts.length };
+    return { f: t, plat: plat, done: done, total: posts.length };
   }
+  function weekStart(d) { var dow = (new Date(d + 'T00:00:00').getDay() + 6) % 7; return addDays(d, -dow); }
 
   async function viewContent(my) {
     S.ct = S.ct || {};
     var month = S.ct.month || today().slice(0, 7);
     var from = month + '-01', to = monthEnd(month);
+    var sel = S.ct.sel && S.ct.sel.slice(0, 7) === month ? S.ct.sel : (month === today().slice(0, 7) ? today() : from);
+    var wk = weekStart(sel), wkEnd = addDays(wk, 6);
+    var qFrom = wk < from ? wk : from, qTo = wkEnd > to ? wkEnd : to;
     var res = await Promise.all([
-      q(sb.from('content_posts').select('*').gte('day', from).lte('day', to).order('day').order('created_at').limit(1000)),
+      q(sb.from('content_posts').select('*').gte('day', qFrom).lte('day', qTo).order('day').order('created_at').limit(1500)),
       q(sb.from('content_targets').select('*').eq('month', month))
     ]);
     if (my !== seq) return;
-    var posts = res[0], targets = {};
+    var allPosts = res[0], targets = {};
+    var posts = allPosts.filter(function (p) { return p.day >= from && p.day <= to; });
     res[1].forEach(function (r) { targets[r.format] = r.target; });
     S.ctMonthData = { month: month, posts: posts, targets: targets };
     var tl = ctTally(posts, targets);
     var byDay = {};
-    posts.forEach(function (p) { (byDay[p.day] = byDay[p.day] || []).push(p); });
-    var sel = S.ct.sel && S.ct.sel.slice(0, 7) === month ? S.ct.sel : (month === today().slice(0, 7) ? today() : from);
+    allPosts.forEach(function (p) { cacheCt(p); (byDay[p.day] = byDay[p.day] || []).push(p); });
 
     var h = '<div class="stack"><div class="row between"><div><h1 style="font-size:28px;font-weight:700">Content</h1><div class="muted">EduMoon content calendar</div></div>' +
-      '<button class="btn sm sky" data-action="ct-new" data-day="' + sel + '">' + ICON.plus + 'New post</button></div>';
+      '<button class="btn sm sky" data-action="ct-new" data-day="' + sel + '">' + ICON.plus + 'Add post</button></div>';
 
-    // tracker
+    // month and tracker
     var fmts = CT_FORMATS.filter(function (f) { return tl.f[f[0]].planned || tl.f[f[0]].target; });
     h += '<div class="card stack ct-track" style="gap:12px"><div class="row between"><button class="btn sm" data-action="ct-month" data-m="' + shiftMonth(month, -1) + '" aria-label="Previous month">' + ICON.left + '</button>' +
-      '<div style="text-align:center"><h2 style="font-size:18px">' + esc(monthLabel(month)) + '</h2><div class="muted small">' + tl.total + ' planned · ' + tl.done + ' posted · ' + tl.waiting + ' waiting for approval</div></div>' +
+      '<div style="text-align:center"><h2 style="font-size:18px">' + esc(monthLabel(month)) + '</h2><div class="muted small">' + tl.total + ' planned · ' + tl.done + ' fully posted</div></div>' +
       '<button class="btn sm" data-action="ct-month" data-m="' + shiftMonth(month, 1) + '" aria-label="Next month">' + ICON.chev + '</button></div>';
     if (fmts.length) {
       h += '<div class="ct-bars">' + fmts.map(function (f) {
@@ -1667,104 +1673,123 @@
     } else h += '<div class="muted small" style="text-align:center">Nothing planned for this month yet.</div>';
     h += '<div class="ct-plats">' + CT_PLAT.map(function (x) {
       var v = tl.plat[x[0]];
-      return '<div class="stat"><b>' + v.posted + '</b><span>' + x[1] + ' posted' + (v.pending ? ' · ' + v.pending + ' pending' : '') + '</span></div>';
+      return '<div class="stat"><b>' + v.posted + '</b><span>' + x[1] + ' posted' + (v.pending ? ' · ' + v.pending + ' to upload' : '') + '</span></div>';
     }).join('') + '</div>';
     h += '<div class="row wrap" style="gap:8px;justify-content:center">' +
       (S.me.is_admin ? '<button class="btn sm" data-action="ct-targets">Set targets</button>' : '') +
       (tl.done ? '<button class="btn sm primary" data-action="ct-wrap">Share month wrap-up</button>' : '') + '</div></div>';
 
-    // calendar
+    // calendar: each day shows what is assigned
     var startDow = (new Date(from + 'T00:00:00').getDay() + 6) % 7, cells = '';
     for (var i = 0; i < startDow; i++) cells += '<div class="tc-cell empty"></div>';
     for (var d = from; d <= to; d = addDays(d, 1)) {
       var list = byDay[d] || [];
-      var dots = list.slice(0, 6).map(function (p) { return '<i class="ct-dot ' + ctStage(p) + '"></i>'; }).join('') + (list.length > 6 ? '<em>+' + (list.length - 6) + '</em>' : '');
-      cells += '<button class="tc-cell' + (d === sel ? ' sel' : '') + (d === today() ? ' now' : '') + '" data-action="ct-day" data-day="' + d + '" aria-label="' + esc(fmtDay(d) + ', ' + list.length + ' posts') + '">' +
-        '<span class="tc-n">' + Number(d.slice(8)) + '</span><span class="tc-dots">' + dots + '</span></button>';
+      var tags = list.slice(0, 3).map(function (p) {
+        var ini = (p.people || []).map(function (id) { var x = S.byId[id]; return x ? first(x.name).charAt(0) : ''; }).join('');
+        return '<span class="ct-tag f-' + esc(p.format) + (ctDone(p) ? ' done' : '') + '" title="' + esc(fmtName(p) + ': ' + p.title) + '"><b' + (ini ? '' : ' class="solo"') + '>' + esc(fmtName(p).split(' ')[0]) + '</b>' + (ini ? '<i>' + esc(ini) + '</i>' : '') + '</span>';
+      }).join('') + (list.length > 3 ? '<em>+' + (list.length - 3) + '</em>' : '');
+      cells += '<button class="tc-cell ct-cell' + (d === sel ? ' sel' : '') + (d === today() ? ' now' : '') + '" data-action="ct-day" data-day="' + d + '" aria-label="' + esc(fmtDay(d) + ', ' + (list.length ? list.length + ' posts' : 'nothing assigned')) + '">' +
+        '<span class="tc-n">' + Number(d.slice(8)) + '</span><span class="ct-tags">' + tags + '</span></button>';
     }
     h += '<div class="card stack"><div class="cal-head"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>' +
       '<div class="tc-grid">' + cells + '</div>' +
-      '<div class="legend"><span><i class="ct-dot plan"></i>In progress</span><span><i class="ct-dot wait"></i>Waiting approval</span><span><i class="ct-dot ok"></i>Approved</span><span><i class="ct-dot done"></i>Posted</span><span><i class="ct-dot late"></i>Late or sent back</span></div></div>';
+      '<div class="legend">' + CT_FORMATS.map(function (f) { return '<span><i class="ct-key f-' + f[0] + '"></i>' + f[1] + '</span>'; }).join('') + '</div>' +
+      '<div class="muted tiny" style="text-align:center">Tap a day to see or add posts. Colour shows the format, letters show who it is assigned to.</div></div>';
 
-    // list for the day, or the whole month
-    var all = !!S.ct.all;
-    var items = all ? posts : (byDay[sel] || []);
-    h += '<div class="sec-h"><h2>' + esc(all ? 'All of ' + monthLabel(month) : fmtLongDay(sel)) + '</h2>' +
-      '<button class="linkbtn" data-action="ct-all">' + (all ? 'Show one day' : 'Show whole month') + '</button></div>' +
-      '<div class="card flush list">' + (items.length ? items.map(ctRow).join('') :
-        '<div class="empty">Nothing planned' + (all ? ' this month' : ' for this day') + '. <button class="linkbtn" data-action="ct-new" data-day="' + sel + '">Add a post</button></div>') + '</div></div>';
-    $view.innerHTML = h;
+    // this week
+    h += '<div class="sec-h"><h2>This week</h2><span class="muted small" style="font-weight:600">' + esc(fmtDay(wk) + ' to ' + fmtDay(wkEnd)) + '</span></div><div class="card flush list">';
+    for (var w = wk; w <= wkEnd; w = addDays(w, 1)) {
+      var dl = byDay[w] || [];
+      h += '<button class="ct-week' + (w === today() ? ' now' : '') + '" data-action="ct-day" data-day="' + w + '"><span class="ct-wd"><b>' + esc(new Date(w + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short' })) + '</b><span>' + Number(w.slice(8)) + '</span></span>' +
+        '<span style="flex:1;min-width:0;text-align:left">' + (dl.length ? dl.map(function (p) {
+          var who = whoNames(p);
+          return '<span class="ct-wline"><span class="ct-fmt f-' + esc(p.format) + '">' + esc(fmtName(p)) + '</span> <b>' + esc(p.title) + '</b>' + (who.length ? ' <span class="muted">· ' + esc(who.join(', ')) + '</span>' : '') + (ctDone(p) ? ' <span class="chip" style="background:var(--lime)">Posted</span>' : '') + '</span>';
+        }).join('') : '<span class="muted">Nothing assigned</span>') + '</span></button>';
+    }
+    h += '</div>';
+
+    // whole month list
+    if (S.ct.all) h += '<div class="sec-h"><h2>All of ' + esc(monthLabel(month)) + '</h2><button class="linkbtn" data-action="ct-all">Hide</button></div>' +
+      '<div class="card flush list">' + (posts.length ? posts.map(ctRow).join('') : '<div class="empty">Nothing planned this month.</div>') + '</div>';
+    else h += '<button class="linkbtn" style="align-self:center" data-action="ct-all">Show the whole month as a list</button>';
+    $view.innerHTML = h + '</div>';
+  }
+
+  // pop-up for one day
+  async function openDay(day) {
+    S.ct = S.ct || {}; S.ct.sel = day;
+    var rows = await q(sb.from('content_posts').select('*').eq('day', day).order('created_at'));
+    S.ctDayOpen = day;
+    var h = '<div class="modal-bg" data-action="modal-close-bg"><div class="modal stack" role="dialog" aria-modal="true" aria-labelledby="cd-h">' +
+      '<div class="row between"><h2 id="cd-h" style="font-size:20px">' + esc(fmtLongDay(day)) + '</h2><button type="button" class="btn sm" data-action="modal-close">Close</button></div>';
+    if (rows.length) {
+      h += '<div class="muted small" style="font-weight:600">' + rows.length + (rows.length === 1 ? ' post' : ' posts') + ' assigned</div>' + rows.map(ctCard).join('') +
+        '<button class="btn big" data-action="ct-new" data-day="' + day + '">' + ICON.plus + 'Add another</button>';
+    } else {
+      h += '<div class="card empty" style="box-shadow:none">Nothing assigned for this day yet.</div>' +
+        '<button class="btn primary big" data-action="ct-new" data-day="' + day + '">' + ICON.plus + 'Assign now</button>';
+    }
+    $modal.innerHTML = h + '</div></div>';
+  }
+  // after a change, redraw the page behind and the open day, without closing it
+  async function ctRefresh() {
+    var key = (location.hash.replace(/^#\/?/, '').split('/')[0]) || 'home';
+    var my = ++seq;
+    try {
+      if (key === 'content') await viewContent(my);
+      else if (key === 'home') await viewHome(my);
+    } catch (e) { /* page will refresh next time */ }
+    if (S.ctDayOpen && $modal.innerHTML) await openDay(S.ctDayOpen);
+  }
+  async function setPlat(id, k, v) {
+    var row = {}; row[k] = v;
+    try { await q(sb.from('content_posts').update(row).eq('id', id)); } catch (er) { toast(errMsg(er)); return; }
+    toast(v === 'posted' ? 'Marked posted' : v === 'na' ? 'Marked not suitable' : 'Undone');
+    await ctRefresh();
   }
 
   async function openPost(id, day) {
     var p = id ? (S.ctCache || {})[id] : null;
-    if (id && !p) { var rows = await q(sb.from('content_posts').select('*').eq('id', id)); p = rows[0]; if (!p) { toast('This post is gone'); return; } S.ctCache[id] = p; }
+    if (id) { var rows = await q(sb.from('content_posts').select('*').eq('id', id)); p = rows[0]; if (!p) { toast('This post is gone'); return; } cacheCt(p); }
     var isNew = !p;
-    p = p || { day: day || today(), format: 'reel', title: '', script: '', files_link: '', people: [S.me.id], status: 'scripting', ig: 'pending', li: 'pending', yt: 'pending' };
-    var adm = S.me.is_admin, approved = p.status === 'approved';
-    var canDel = !isNew && (adm || p.created_by === S.me.id);
+    S.ctDayOpen = null;
+    p = p || { day: day || today(), format: 'reel', title: '', script: '', files_link: '', people: [S.me.id], ig: 'pending', li: 'pending', yt: 'pending' };
     var h = '<div class="modal-bg" data-action="modal-close-bg"><form class="modal stack" id="ct-form" novalidate role="dialog" aria-modal="true" aria-labelledby="ct-h">' +
-      '<div class="row between"><h2 id="ct-h" style="font-size:20px">' + (isNew ? 'New post' : 'Post') + '</h2><button type="button" class="btn sm" data-action="modal-close">Close</button></div>';
-    if (!isNew) {
-      h += '<div class="row wrap" style="gap:6px">' + ctChip(p) + '</div>';
-      if (p.status === 'sent_back' && p.feedback) h += '<div class="card" style="background:var(--badbg);box-shadow:none;padding:12px"><b>Sent back:</b> ' + esc(p.feedback) + '</div>';
-      h += '<div class="muted tiny">Last edited by ' + esc(firstOf(p.updated_by)) + ', ' + esc(fmtWhen(p.updated_at)) + '</div>';
-    }
+      '<div class="row between"><h2 id="ct-h" style="font-size:20px">' + (isNew ? 'Add a post' : 'Edit post') + '</h2><button type="button" class="btn sm" data-action="modal-close">Close</button></div>';
+    if (!isNew) h += '<div class="muted tiny">Added by ' + esc(firstOf(p.created_by)) + ' · Last edited by ' + esc(firstOf(p.updated_by)) + ', ' + esc(fmtWhen(p.updated_at)) + '</div>';
     h += '<div class="grid2"><div class="field"><label class="lbl" for="ct-day">Date</label><input class="input" id="ct-day" type="date" value="' + esc(p.day) + '"></div>' +
       '<div class="field"><label class="lbl" for="ct-fmt">Format</label><select class="input" id="ct-fmt">' + CT_FORMATS.map(function (f) {
         return '<option value="' + f[0] + '"' + (f[0] === p.format ? ' selected' : '') + '>' + f[1] + '</option>';
       }).join('') + '</select></div></div>' +
-      '<div class="field"><label class="lbl" for="ct-title">Title</label><input class="input" id="ct-title" maxlength="200" value="' + esc(p.title) + '" placeholder="e.g. 3 AI tools every student needs"></div>' +
-      '<div class="field"><label class="lbl" for="ct-script">Script</label><textarea class="input ct-script" id="ct-script" maxlength="20000" placeholder="Hook, lines, caption...">' + esc(p.script || '') + '</textarea></div>' +
-      '<div class="field"><label class="lbl" for="ct-files">Files link (Google Drive)</label><input class="input" id="ct-files" maxlength="500" value="' + esc(p.files_link || '') + '" placeholder="Raw footage or edit"></div>' +
-      (p.files_link ? '<a class="linkbtn" style="align-self:flex-start;margin-top:-6px" href="' + esc(/^https?:\/\//i.test(p.files_link) ? p.files_link : 'https://' + p.files_link) + '" target="_blank" rel="noopener">Open files</a>' : '') +
-      '<fieldset class="field" style="border:0;padding:0;margin:0"><legend class="lbl">Who is on it</legend><div class="row wrap" style="gap:6px">' +
+      '<div class="field"><label class="lbl" for="ct-title">Title</label><input class="input" id="ct-title" maxlength="200" value="' + esc(p.title) + '" placeholder="e.g. Google tools reel"></div>' +
+      '<fieldset class="field" style="border:0;padding:0;margin:0"><legend class="lbl">Assigned to</legend><div class="row wrap" style="gap:6px">' +
       contentPeople().map(function (x) {
         var on = (p.people || []).indexOf(x.id) >= 0;
         return '<label class="pick"><input type="checkbox" name="ct-who" value="' + x.id + '"' + (on ? ' checked' : '') + '> ' + esc(first(x.name)) + '</label>';
-      }).join('') + '</div></fieldset>';
-
-    if (approved) {
-      h += '<div class="stack" style="gap:8px"><div class="lbl">Platforms</div>' + CT_PLAT.map(function (x) {
+      }).join('') + '</div></fieldset>' +
+      '<div class="field"><label class="lbl" for="ct-script">Description and script</label><textarea class="input ct-script" id="ct-script" maxlength="20000" placeholder="What this post is about, the hook, lines, caption...">' + esc(p.script || '') + '</textarea></div>' +
+      '<div class="field"><label class="lbl" for="ct-files">Files link (Google Drive, optional)</label><input class="input" id="ct-files" maxlength="500" value="' + esc(p.files_link || '') + '" placeholder="Raw footage or edit"></div>' +
+      '<div class="stack" style="gap:8px"><div class="lbl">Platforms</div>' + CT_PLAT.map(function (x) {
         var k = x[0], v = p[k];
         return '<div class="ct-plat"><div class="row between"><b>' + x[1] + '</b><select class="input sm" id="ct-' + k + '" aria-label="' + x[1] + '">' +
-          Object.keys(CT_PST).map(function (s) { return '<option value="' + s + '"' + (s === v ? ' selected' : '') + '>' + CT_PST[s] + '</option>'; }).join('') + '</select></div>' +
-          (v === 'posted' ? '<div class="muted tiny">Posted by ' + esc(firstOf(p[k + '_by'])) + ', ' + esc(fmtWhen(p[k + '_at'])) + '</div>' : '') +
+          Object.keys(CT_PST).map(function (s) { return '<option value="' + s + '"' + (s === v ? ' selected' : '') + '>' + (s === 'pending' ? 'Waiting to upload' : CT_PST[s]) + '</option>'; }).join('') + '</select></div>' +
+          (v === 'posted' && p[k + '_by'] ? '<div class="muted tiny">Posted by ' + esc(firstOf(p[k + '_by'])) + ', ' + esc(fmtWhen(p[k + '_at'])) + '</div>' : '') +
           '<input class="input" id="ct-' + k + '-link" maxlength="500" placeholder="' + x[1] + ' link (optional)" value="' + esc(p[k + '_link'] || '') + '"></div>';
-      }).join('') + '</div>';
+      }).join('') + '</div>' +
+      '<div class="err" id="ct-err" role="alert"></div>' +
+      '<button class="btn primary big" type="submit">' + (isNew ? 'Add post' : 'Save') + '</button>';
+    if (!isNew) {
+      h += '<div class="row wrap" style="gap:8px"><button type="button" class="btn sm" data-action="ct-dup">Duplicate</button>' +
+        '<button type="button" class="btn sm danger" data-action="ct-del">Delete</button></div>' +
+        '<div class="stack" style="gap:8px"><div class="lbl">Comments</div><div id="ct-comments" class="stack" style="gap:6px"><div class="muted small">Loading...</div></div>' +
+        '<div class="row" style="gap:6px"><label class="sr" for="ct-cm">Write a comment</label><input class="input" id="ct-cm" maxlength="2000" placeholder="e.g. Hook is weak"><button type="button" class="btn sm" data-action="ct-comment">Post</button></div>' +
+        '<details><summary class="small" style="cursor:pointer;font-weight:600">History</summary><div id="ct-hist" class="stack" style="gap:4px;margin-top:8px"></div></details></div>';
     }
-    h += '<div class="err" id="ct-err" role="alert"></div>';
-
-    // stage buttons
-    var stages = '';
-    if (isNew) stages = '<button class="btn primary big" type="submit">Save post</button>';
-    else {
-      stages = '<button class="btn primary big" type="submit">Save</button>';
-      if (!approved) {
-        var nexts = ['scripting', 'shooting', 'editing'].filter(function (s) { return s !== p.status; });
-        stages += '<div class="lbl" style="margin-top:4px">Move to</div><div class="row wrap" style="gap:6px">' +
-          nexts.map(function (s) { return '<button type="button" class="btn sm" data-action="ct-stage" data-s="' + s + '">' + CT_STATUS[s].label + '</button>'; }).join('') +
-          (p.status !== 'waiting' ? '<button type="button" class="btn sm sky" data-action="ct-stage" data-s="waiting">Send for approval</button>' : '') + '</div>';
-      }
-      if (adm && (p.status === 'waiting' || p.status === 'sent_back' || p.status === 'editing' || p.status === 'shooting' || p.status === 'scripting')) {
-        stages += '<div class="grid2"><button type="button" class="btn primary" data-action="ct-stage" data-s="approved">Approve</button>' +
-          '<button type="button" class="btn danger" data-action="ct-back">Send back</button></div>' +
-          '<div class="inline-box" data-box="ct-back" hidden><label class="lbl" for="ct-fb">What should they fix?</label><input class="input" id="ct-fb" maxlength="500">' +
-          '<button type="button" class="btn sm danger" data-action="ct-back-confirm">Send back</button></div>';
-      }
-      if (adm && approved) stages += '<button type="button" class="linkbtn" style="align-self:flex-start" data-action="ct-stage" data-s="editing">Undo approval</button>';
-      stages += '<div class="row wrap" style="gap:8px"><button type="button" class="btn sm" data-action="ct-dup">Duplicate</button>' +
-        (canDel ? '<button type="button" class="btn sm danger" data-action="ct-del">Delete</button>' : '') + '</div>';
-    }
-    h += stages;
-    if (!isNew) h += '<div class="stack" style="gap:8px"><div class="lbl">Comments</div><div id="ct-comments" class="stack" style="gap:6px"><div class="muted small">Loading...</div></div>' +
-      '<div class="row" style="gap:6px"><label class="sr" for="ct-cm">Write a comment</label><input class="input" id="ct-cm" maxlength="2000" placeholder="e.g. Hook is weak"><button type="button" class="btn sm" data-action="ct-comment">Post</button></div>' +
-      '<details><summary class="small" style="cursor:pointer;font-weight:600">History</summary><div id="ct-hist" class="stack" style="gap:4px;margin-top:8px"></div></details></div>';
     h += '</form></div>';
     $modal.innerHTML = h;
     S.ctOpen = { id: isNew ? null : p.id, post: p };
     if (isNew) document.getElementById('ct-title').focus();
-    document.getElementById('ct-form').addEventListener('submit', function (ev) { ev.preventDefault(); savePost({}); });
+    document.getElementById('ct-form').addEventListener('submit', function (ev) { ev.preventDefault(); savePost(); });
     if (!isNew) loadPostExtras(p.id);
   }
   function postFields() {
@@ -1777,27 +1802,25 @@
       people: [].map.call(document.querySelectorAll('input[name=ct-who]:checked'), function (x) { return x.value; })
     };
     CT_PLAT.forEach(function (x) {
-      var s = document.getElementById('ct-' + x[0]);
-      if (s) { row[x[0]] = s.value; row[x[0] + '_link'] = document.getElementById('ct-' + x[0] + '-link').value.trim() || null; }
+      row[x[0]] = document.getElementById('ct-' + x[0]).value;
+      row[x[0] + '_link'] = document.getElementById('ct-' + x[0] + '-link').value.trim() || null;
     });
     return row;
   }
-  async function savePost(extra) {
+  async function savePost() {
     var $e = document.getElementById('ct-err'); $e.textContent = '';
     var row = postFields();
-    if (!row.title) { $e.textContent = 'Give the post a title.'; return false; }
-    if (!row.day) { $e.textContent = 'Pick a date.'; return false; }
-    Object.keys(extra).forEach(function (k) { row[k] = extra[k]; });
-    // platforms can only be marked once the post is approved
-    if (row.status && row.status !== 'approved') CT_PLAT.forEach(function (x) { delete row[x[0]]; });
+    if (!row.title) { $e.textContent = 'Give the post a title.'; return; }
+    if (!row.day) { $e.textContent = 'Pick a date.'; return; }
     try {
       if (S.ctOpen.id) await q(sb.from('content_posts').update(row).eq('id', S.ctOpen.id));
       else await q(sb.from('content_posts').insert(row));
-    } catch (er) { $e.textContent = errMsg(er); return false; }
+    } catch (er) { $e.textContent = errMsg(er); return; }
     S.ct = S.ct || {}; S.ct.sel = row.day; S.ct.month = row.day.slice(0, 7);
-    closeModal(); toast(extra.status === 'approved' ? 'Approved' : extra.status === 'waiting' ? 'Sent for approval' : extra.status === 'sent_back' ? 'Sent back' : 'Saved');
-    rerender();
-    return true;
+    toast(S.ctOpen.id ? 'Saved' : 'Post added');
+    S.ctDayOpen = row.day;
+    await ctRefresh();
+    await openDay(row.day);
   }
   async function loadPostExtras(pid) {
     var res = await Promise.all([
@@ -1809,12 +1832,11 @@
     $c.innerHTML = res[0].length ? res[0].map(function (c) {
       return '<div class="ct-cm"><b>' + esc(firstOf(c.author)) + '</b> <span class="muted tiny">' + esc(fmtWhen(c.created_at)) + '</span><div>' + esc(c.body) + '</div></div>';
     }).join('') : '<div class="muted small">No comments yet.</div>';
-    $h.innerHTML = res[1].map(function (x) {
-      var what = x.kind === 'created' ? 'created the post' :
-        x.kind === 'status' ? 'moved it to ' + ((CT_STATUS[x.detail] || { label: x.detail }).label) :
-        x.kind === 'script' ? 'edited the script' :
+    $h.innerHTML = res[1].filter(function (x) { return x.kind !== 'status'; }).map(function (x) {
+      var what = x.kind === 'created' ? 'added the post' :
+        x.kind === 'script' ? 'edited the description' :
         x.kind === 'details' ? 'edited the details' :
-        (CT_PLAT.filter(function (pl) { return pl[0] === x.kind; })[0] || [0, x.kind])[1] + ': ' + (CT_PST[x.detail] || x.detail);
+        (CT_PLAT.filter(function (pl) { return pl[0] === x.kind; })[0] || [0, x.kind])[1] + ': ' + (x.detail === 'pending' ? 'waiting to upload' : (CT_PST[x.detail] || x.detail).toLowerCase());
       return '<div class="small"><b>' + esc(firstOf(x.person)) + '</b> ' + esc(what) + ' <span class="muted tiny">' + esc(fmtWhen(x.at)) + '</span></div>';
     }).join('');
   }
@@ -1822,8 +1844,9 @@
     var p = S.ctOpen.post;
     var row = { day: addDays(p.day, 7), format: p.format, title: p.title + ' (copy)', script: p.script, files_link: null, people: p.people || [] };
     try { await q(sb.from('content_posts').insert(row)); } catch (er) { document.getElementById('ct-err').textContent = errMsg(er); return; }
-    S.ct.sel = row.day; S.ct.month = row.day.slice(0, 7);
-    closeModal(); toast('Copied to ' + fmtDay(row.day)); rerender();
+    S.ct = S.ct || {}; S.ct.sel = row.day; S.ct.month = row.day.slice(0, 7);
+    toast('Copied to ' + fmtDay(row.day));
+    S.ctDayOpen = row.day; await ctRefresh(); await openDay(row.day);
   }
   function openTargets() {
     var d = S.ctMonthData;
@@ -1856,15 +1879,6 @@
       withLine: plats.join(' · '), big: String(tl.done), bigLabel: tl.done === 1 ? 'piece of content' : 'pieces of content',
       foot: 'theedumoon.com'
     };
-  }
-  // posts that count as worked days: approved work, on the day it was sent for approval
-  function contentDays(posts, pid) {
-    var out = {};
-    (posts || []).forEach(function (p) {
-      if (p.status !== 'approved' || (p.people || []).indexOf(pid) < 0) return;
-      out[tsDay(p.submitted_at) || tsDay(p.approved_at) || p.day] = true;
-    });
-    return out;
   }
 
   // ---------- new for you ----------
@@ -2230,21 +2244,16 @@
     if (a === 'ci-edit') { openCheckinEdit(id); return; }
     if (a === 'ct-new') { await openPost(null, el.getAttribute('data-day') || today()); return; }
     if (a === 'ct-open') { await openPost(id); return; }
+    if (a === 'ct-day') { await openDay(el.getAttribute('data-day')); return; }
+    if (a === 'ct-plat') { el.disabled = true; await setPlat(id, el.getAttribute('data-k'), el.getAttribute('data-v')); return; }
     if (a === 'ct-month') { S.ct = S.ct || {}; S.ct.month = el.getAttribute('data-m'); S.ct.sel = null; route(); return; }
-    if (a === 'ct-day') { S.ct = S.ct || {}; S.ct.sel = el.getAttribute('data-day'); S.ct.all = false; route(); return; }
     if (a === 'ct-all') { S.ct = S.ct || {}; S.ct.all = !S.ct.all; route(); return; }
-    if (a === 'ct-stage') { el.disabled = true; if (!(await savePost({ status: el.getAttribute('data-s') }))) el.disabled = false; return; }
-    if (a === 'ct-back') { var bx = document.querySelector('[data-box=ct-back]'); bx.hidden = !bx.hidden; if (!bx.hidden) document.getElementById('ct-fb').focus(); return; }
-    if (a === 'ct-back-confirm') {
-      var ctFb = document.getElementById('ct-fb').value.trim();
-      if (!ctFb) { document.getElementById('ct-fb').focus(); return; }
-      await savePost({ status: 'sent_back', feedback: ctFb }); return;
-    }
     if (a === 'ct-dup') { await dupPost(); return; }
     if (a === 'ct-del') {
       if (!el.classList.contains('armed')) { el.classList.add('armed'); el.textContent = 'Tap again to delete'; return; }
+      var delDay = S.ctOpen.post.day;
       try { await q(sb.from('content_posts').delete().eq('id', S.ctOpen.id)); } catch (er) { document.getElementById('ct-err').textContent = errMsg(er); return; }
-      closeModal(); toast('Post deleted'); rerender(); return;
+      toast('Post deleted'); S.ctDayOpen = delDay; await ctRefresh(); await openDay(delDay); return;
     }
     if (a === 'ct-comment') {
       var cm = document.getElementById('ct-cm'), cmBody = cm.value.trim();
