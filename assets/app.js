@@ -94,6 +94,7 @@
   }
 
   var ICON = {
+    content: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 9.5v5l4.5-2.5z"/></svg>',
     me: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>',
     checkin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 2v4M16 2v4M8.5 13.5l2.5 2.5 5-5"/></svg>',
     team: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5M15.5 14.2c3 .2 6 2.3 6 5.8"/></svg>',
@@ -102,7 +103,6 @@
     home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',
     events: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M12 13.5l1 2 2.2.3-1.6 1.5.4 2.2-2-1.1-2 1.1.4-2.2-1.6-1.5 2.2-.3z"/></svg>',
     trophy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>',
-    recruit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path d="M3 21c0-3.9 3.1-7 7-7 1.6 0 3 .5 4.2 1.3M19 15v6M16 18h6"/></svg>',
     more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>',
     up: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
     plus: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
@@ -138,12 +138,6 @@
     pending: '<span class="chip warn">Waiting for approval</span>',
     approved: '',
     sent_back: '<span class="chip bad">Sent back</span>'
-  };
-  var RECRUIT = {
-    contacted: { label: 'Contacted', cls: '' },
-    interested: { label: 'Interested', cls: 'warn' },
-    onboarded: { label: 'Onboarded', cls: 'ok' },
-    not_interested: { label: 'Not interested', cls: 'bad' }
   };
   function ruleLabel(t) { return (S.rules[t] && S.rules[t].label) || t; }
   function rulePoints(t) { return (S.rules[t] && S.rules[t].points) || 0; }
@@ -192,7 +186,10 @@
   function isLeadOnly(p) { return p.is_student_lead && !p.is_team && !p.is_admin; }
   function canApprove() { return !!(S.me && (S.me.is_admin || S.me.is_sl_head)); }
   function canVerifyEvent(p) { return !!(S.me && p && S.me.is_admin && p.id !== S.me.id); }
-  function canRecruit() { return !!(S.me && (S.me.is_admin || S.me.is_sl_head)); }
+  function canAssign(p) {
+    var m = S.me; if (!p || !m || !p.active) return false;
+    return canSee(p) || (m.is_team && p.is_admin && !p.is_private);
+  }
   function hasTeamView() { return !!(S.me && (S.me.is_admin || S.me.is_team || S.me.is_sl_head)); }
   function visiblePeople() {
     return S.people.filter(function (p) { return p.id !== S.me.id && p.active && canSee(p); });
@@ -334,9 +331,10 @@
   function navItems() {
     var items = [['home', 'Home', ICON.home, true]];
     if (canApprove()) items.push(['approvals', 'Approvals', ICON.approvals, true]);
+    if (amContent()) items.push(['content', 'Content', ICON.content, true]);
     items.push(['me', 'My page', ICON.me, true]);
     items.push(['checkin', 'Check-in', ICON.checkin, true]);
-    items.push(['events', 'Events', ICON.events, !canApprove()]);
+    items.push(['events', 'Events', ICON.events, !canApprove() && !amContent()]);
     items.push(['leaderboard', 'Leaderboard', ICON.trophy, false]);
     if (S.me.is_admin) items.push(['calendar', 'Calendar', ICON.checkin, false]);
     if (hasTeamView()) items.push(['team', 'Team', ICON.team, false]);
@@ -366,8 +364,10 @@
     if (!canApprove()) return;
     try {
       var items = await loadPending();
+      var n = items.length;
+      if (S.me.is_admin) { try { var cw = await q(sb.from('content_posts').select('id').eq('status', 'waiting').limit(200)); n += cw.length; } catch (e) { /* before upgrade 7 */ } }
       var b = document.getElementById('appr-badge');
-      if (b) { b.textContent = items.length; b.hidden = items.length === 0; }
+      if (b) { b.textContent = n; b.hidden = n === 0; }
     } catch (e) { /* badge is optional */ }
   }
 
@@ -381,11 +381,12 @@
     window.scrollTo(0, 0);
     var my = ++seq;
     var go;
-    if (S.noUpgrade && ['home', 'events', 'leaderboard', 'recruit', 'calendar'].indexOf(key) >= 0) {
+    if (S.noUpgrade && ['home', 'events', 'leaderboard', 'calendar', 'content'].indexOf(key) >= 0) {
       $view.innerHTML = '<div class="card stack"><h2>One more setup step</h2><p class="muted" style="margin:0">Run <b>setup/upgrade-2.sql</b> in the Supabase SQL Editor once, then refresh this page.</p></div>';
       return;
     }
     if (key === 'calendar' && S.me.is_admin) go = viewTeamCal(my);
+    else if (key === 'content' && amContent()) go = viewContent(my);
     else if (key === 'home') go = viewHome(my);
     else if (key === 'events') go = viewEvents(my);
     else if (key === 'leaderboard') go = viewLeaderboard(my);
@@ -404,8 +405,8 @@
   function rerender() { route(); refreshBadge(); }
 
   // ---------- day status for the calendar ----------
-  function buildDayStatus(person, checkins, tasks, events) {
-    var ci = {}, sub = {}, done = {};
+  function buildDayStatus(person, checkins, tasks, events, posts) {
+    var ci = {}, sub = {}, done = contentDays(posts, person.id);
     (events || []).forEach(function (e) {
       if (e.status === 'approved') done[e.day] = true;
       else if (e.status === 'pending' && e.person === person.id) sub[e.day] = true;
@@ -510,11 +511,12 @@
       q(sb.from('tasks').select('*').eq('assignee', pid).order('created_at', { ascending: false }).limit(400)),
       showCal ? q(sb.from('checkins').select('*').eq('person', pid).gte('day', from).lte('day', to).order('day', { ascending: false })) : Promise.resolve([]),
       (p.is_student_lead && !S.noUpgrade) ? q(sb.from('events').select('*').or('person.eq.' + pid + ',collab_with.cs.{' + pid + '}').order('day', { ascending: false }).limit(500)) : Promise.resolve([]),
-      (p.is_student_lead && !S.noUpgrade) ? q(sb.from('events').select('person,collab_with,status,type,points,attendees,day').eq('status', 'approved').gte('day', today().slice(0, 7) + '-01')) : Promise.resolve([])
+      (p.is_student_lead && !S.noUpgrade) ? q(sb.from('events').select('person,collab_with,status,type,points,attendees,day').eq('status', 'approved').gte('day', today().slice(0, 7) + '-01')) : Promise.resolve([]),
+      (showCal && amContent() && (p.is_admin || p.is_team)) ? q(sb.from('content_posts').select('people,status,submitted_at,approved_at,day').eq('status', 'approved').contains('people', [pid]).limit(2000)) : Promise.resolve([])
     ]);
     if (my !== seq) return;
     var tasks = res[0], checkins = res[1], myEvents = res[2], monthEvents = res[3];
-    var statusOf = buildDayStatus(p, checkins, tasks, myEvents);
+    var statusOf = buildDayStatus(p, checkins, tasks, myEvents, res[4]);
     var thisMonth = monthCounts(statusOf, today().slice(0, 7));
 
     var open = tasks.filter(function (t) { return t.status === 'todo' || t.status === 'in_progress' || t.status === 'waiting'; });
@@ -739,7 +741,7 @@
 
   // ---------- new task form ----------
   function openTaskForm(pid) {
-    var options = S.people.filter(function (p) { return p.active && canSee(p); })
+    var options = S.people.filter(function (p) { return p.active && canAssign(p); })
       .sort(function (a, b) { return a.id === S.me.id ? -1 : b.id === S.me.id ? 1 : a.name.localeCompare(b.name); });
     $modal.innerHTML = '<div class="modal-bg" data-action="modal-close-bg"><form class="modal stack" id="task-form" novalidate role="dialog" aria-modal="true" aria-labelledby="tf-h">' +
       '<div class="row between"><h2 id="tf-h" style="font-size:20px">' + (pid === S.me.id ? 'Add a task' : 'Assign a task') + '</h2>' +
@@ -876,6 +878,7 @@
       q(sb.from('tasks').select('*').eq('status', 'done').not('verified_at', 'is', null).order('verified_at', { ascending: false }).limit(25)),
       S.noUpgrade ? Promise.resolve([]) : q(sb.from('events').select('*').in('status', ['approved', 'sent_back']).not('verified_at', 'is', null).order('verified_at', { ascending: false }).limit(25))
     ]);
+    var ctWait = S.me.is_admin ? await q(sb.from('content_posts').select('*').eq('status', 'waiting').order('submitted_at').limit(200)) : [];
     if (my !== seq) return;
     var items = res[0];
     var teamN = items.filter(function (i) { return !isLeadOnly(i.p); }).length;
@@ -893,7 +896,9 @@
       '<div class="stat" style="background:var(--pink)"><b>' + (items.length - teamN) + '</b><span style="color:var(--ink)">Student Leads</span></div></div>' +
       '<div class="sec-h"><h2>Waiting for you</h2>' + (items.length > 1 ? '<button class="btn sm" data-action="approve-all">Approve all</button>' : '') + '</div>';
     h += items.length ? '<div class="stack">' + items.map(approvalCard).join('') + '</div>' :
-      '<div class="card empty">All caught up. Nothing is waiting for you.</div>';
+      (ctWait.length ? '' : '<div class="card empty">All caught up. Nothing is waiting for you.</div>');
+    if (ctWait.length) h += '<div class="sec-h"><h2>Content waiting for approval</h2><span class="muted small" style="font-weight:600">' + ctWait.length + '</span></div>' +
+      '<div class="card flush list">' + ctWait.map(ctRow).join('') + '</div>';
 
     h += '<div class="sec-h"><h2>Recently verified</h2></div><div class="card flush list">' +
       (recent.length ? recent.map(function (r) {
@@ -949,18 +954,26 @@
     var month = today().slice(0, 7);
     var res = await Promise.all([
       q(sb.from('tasks').select('assignee,status').neq('status', 'done').limit(2000)),
-      q(sb.from('checkins').select('person,day,status').gte('day', month + '-01').limit(5000))
+      q(sb.from('checkins').select('person,day,status').gte('day', month + '-01').limit(5000)),
+      S.noUpgrade ? Promise.resolve([]) : q(sb.from('events').select('person,collab_with,day').eq('status', 'approved').gte('day', month + '-01').limit(5000)),
+      q(sb.from('tasks').select('assignee,submitted_at').eq('status', 'done').gte('submitted_at', month + '-01T00:00:00').limit(5000)),
+      amContent() ? q(sb.from('content_posts').select('people,status,submitted_at,approved_at,day').eq('status', 'approved').gte('approved_at', addDays(month + '-01', -40) + 'T00:00:00').limit(5000)) : Promise.resolve([])
     ]);
     if (my !== seq) return;
-    var open = {}, waiting = {}, worked = {}, todayCi = {};
+    var open = {}, waiting = {}, worked = {}, todayCi = {}, wd = {};
+    function mark(pid, d) { if (pid && d && d.slice(0, 7) === month && d <= today()) (wd[pid] = wd[pid] || {})[d] = 1; }
+    res[2].forEach(function (e) { creditedIds(e).forEach(function (pid) { mark(pid, e.day); }); });
+    res[3].forEach(function (t) { mark(t.assignee, tsDay(t.submitted_at)); });
+    res[4].forEach(function (cp) { (cp.people || []).forEach(function (pid) { mark(pid, tsDay(cp.submitted_at) || tsDay(cp.approved_at) || cp.day); }); });
     res[0].forEach(function (t) {
       if (t.status === 'submitted') waiting[t.assignee] = (waiting[t.assignee] || 0) + 1;
       else open[t.assignee] = (open[t.assignee] || 0) + 1;
     });
     res[1].forEach(function (c) {
-      if (c.status === 'approved') worked[c.person] = (worked[c.person] || 0) + 1;
+      if (c.status === 'approved') mark(c.person, c.day);
       if (c.day === today()) todayCi[c.person] = c;
     });
+    Object.keys(wd).forEach(function (pid) { worked[pid] = Object.keys(wd[pid]).length; });
     function card(p) {
       var line = [];
       line.push((open[p.id] || 0) + ' open');
@@ -1024,7 +1037,7 @@
           '<div class="row wrap" style="gap:6px">' + roles(p) + '</div></div>' +
           '<button class="btn sm" data-action="person-edit" data-id="' + p.id + '">Edit</button></div>';
       }).join('') + '</div>' +
-      (S.noUpgrade ? '<div class="card" style="background:var(--warnbg)"><b>One more setup step:</b> run setup/upgrade-2.sql in Supabase to turn on events, points, leaderboard, Home and recruitment.</div>' :
+      (S.noUpgrade ? '<div class="card" style="background:var(--warnbg)"><b>One more setup step:</b> run setup/upgrade-2.sql in Supabase to turn on events, points, leaderboard, leaderboard and Home.</div>' :
       '<div class="sec-h"><h2>Points</h2></div><form class="card stack" id="rules-form" novalidate>' +
       '<p class="muted small" style="margin:0">Points a Student Lead earns when you approve each kind of activity. Changes apply to events approved from now on.</p>' +
       S.ruleList.map(function (r) {
@@ -1364,7 +1377,9 @@
       S.me.is_admin ? q(sb.from('checkins').select('person,day,status').gte('day', addDays(today(), -30)).limit(5000)) : Promise.resolve([]),
       S.me.is_admin ? q(sb.from('events').select('person,collab_with,day,status').gte('day', addDays(today(), -30)).limit(5000)) : Promise.resolve([]),
       S.me.is_admin ? q(sb.from('tasks').select('assignee,status,submitted_at,verified_at').gte('submitted_at', addDays(today(), -30) + 'T00:00:00').limit(5000)) : Promise.resolve([]),
-      loadAlerts()
+      loadAlerts(),
+      amContent() ? q(sb.from('content_posts').select('*').gte('day', today()).lte('day', addDays(today(), 1)).order('day').order('created_at').limit(50)).catch(function () { return []; }) : Promise.resolve([]),
+      S.me.is_team ? q(sb.from('tasks').select('*').eq('created_by', S.me.id).neq('assignee', S.me.id).in('status', ['todo', 'in_progress', 'waiting', 'submitted']).order('created_at', { ascending: false }).limit(30)) : Promise.resolve([])
     ]);
     if (my !== seq) return;
     var plans = res[0], wins = res[1], ranked = leadsRanked(res[2]).filter(function (r) { return r.s.points > 0; }).slice(0, 3);
@@ -1395,11 +1410,11 @@
     if (S.me.is_student_lead) {
       var allRank = leadsRanked(res[2]);
       var myIdx = -1; allRank.forEach(function (r, i) { if (r.p.id === S.me.id) myIdx = i; });
-      var mine = myIdx >= 0 ? allRank[myIdx].s.points : 0;
-      if (mine === 0) todo.push(['No points yet this month. Host an event and get on the board.', '<button class="btn sm" data-action="log-event">Log an event</button>']);
-      else if (myIdx === 0) todo.push(['You are #1 this month with ' + mine + ' points. Hold the top spot.', '<a class="btn sm" href="#/leaderboard">See board</a>']);
+      var myPts = myIdx >= 0 ? allRank[myIdx].s.points : 0;
+      if (myPts === 0) todo.push(['No points yet this month. Host an event and get on the board.', '<button class="btn sm" data-action="log-event">Log an event</button>']);
+      else if (myIdx === 0) todo.push(['You are #1 this month with ' + myPts + ' points. Hold the top spot.', '<a class="btn sm" href="#/leaderboard">See board</a>']);
       else {
-        var gap = allRank[myIdx - 1].s.points - mine + 1;
+        var gap = allRank[myIdx - 1].s.points - myPts + 1;
         todo.push(['You are #' + (myIdx + 1) + ' this month. ' + gap + ' more ' + (gap === 1 ? 'point' : 'points') + ' to pass ' + first(allRank[myIdx - 1].p.name) + '.', '<button class="btn sm" data-action="log-event">Log an event</button>']);
       }
     }
@@ -1421,13 +1436,20 @@
           return '<a class="alert-row" href="' + a.href + '"><span class="adot ' + a.tone + '"></span><span style="flex:1;min-width:0">' + esc(a.text) + '</span><span class="tiny muted">' + esc(fmtWhen(a.at)) + '</span></a>';
         }).join('') + '</div>';
     }
+    if (amContent()) {
+      var tc = res[14] || [], tcToday = tc.filter(function (x) { return x.day === today(); }), tcTom = tc.filter(function (x) { return x.day !== today(); });
+      h += '<div class="sec-h"><h2>Today\'s content</h2><a class="linkbtn" href="#/content">Content calendar</a></div>' +
+        '<div class="card flush list">' + (tcToday.length ? tcToday.map(ctRow).join('') :
+          '<div class="empty">Nothing planned for today. <button class="linkbtn" data-action="ct-new" data-day="' + today() + '">Add a post</button></div>') +
+        (tcTom.length ? '<div class="muted tiny" style="padding:10px 16px 0;font-weight:700">Tomorrow</div>' + tcTom.map(ctRow).join('') : '') + '</div>';
+    }
     if (S.me.is_admin) h += weeklySummary(res[9], res[10], res[11], res[12]) + pendingFromTeam(res[9]);
 
     // my tasks, right on Home, with a one-tap Done
     var givers = {};
     myOpen.forEach(function (t) { if (t.created_by && t.created_by !== S.me.id) givers[first(nameOf(t.created_by))] = 1; });
     var gv = Object.keys(givers);
-    h += '<div class="sec-h"><h2>Your tasks</h2>' + (S.me.is_admin || S.me.is_sl_head ? '<button class="btn sm sky" data-action="new-task" data-pid="">' + ICON.plus + 'Assign task</button>' : '<button class="btn sm" data-action="new-task" data-pid="">' + ICON.plus + 'Add my task</button>') + '</div>';
+    h += '<div class="sec-h"><h2>Your tasks</h2>' + (S.me.is_admin || S.me.is_sl_head || S.me.is_team ? '<button class="btn sm sky" data-action="new-task" data-pid="">' + ICON.plus + 'Assign task</button>' : '<button class="btn sm" data-action="new-task" data-pid="">' + ICON.plus + 'Add my task</button>') + '</div>';
     if (gv.length) h += '<div class="muted small" style="margin:-6px 2px 0;font-weight:600">' + esc((gv.length > 1 ? gv.slice(0, -1).join(', ') + ' and ' + gv[gv.length - 1] : gv[0]) + ' gave you ' + myOpen.filter(function (t) { return t.created_by !== S.me.id; }).length + ' to do') + '</div>';
     h += '<div class="card flush list">' + (myOpen.length ? myOpen.map(function (t) {
       var due = t.due_date ? (t.due_date < today() ? '<span class="chip bad">Overdue</span>' : t.due_date === today() ? '<span class="chip warn">Due today</span>' : '<span class="chip">Due ' + esc(fmtDay(t.due_date)) + '</span>') : '';
@@ -1436,6 +1458,15 @@
         (due ? '<div style="margin-top:4px">' + due + '</div>' : '') + '</div>' +
         '<button class="btn sm primary" data-action="home-done" data-id="' + t.id + '">Done</button></div>';
     }).join('') : '<div class="empty">No tasks right now.</div>') + '</div>';
+    var gave = res[15] || [];
+    if (gave.length) {
+      h += '<div class="sec-h"><h2>Tasks you gave</h2></div><div class="card flush list">' + gave.map(function (t) {
+        var p = S.byId[t.assignee], st = STATUS[t.status] || { label: t.status, cls: '' };
+        var late = t.due_date && t.due_date < today() && t.status !== 'submitted';
+        return '<div class="person">' + avatar(p, '') + '<div style="min-width:0;flex:1"><div class="nm" style="font-size:14.5px">' + esc(p ? first(p.name) : 'Someone') + ' · ' + esc(t.title) + '</div>' +
+          '<div class="row wrap" style="gap:6px;margin-top:4px"><span class="chip ' + st.cls + '">' + esc(st.label) + '</span>' + (late ? '<span class="chip bad">Overdue</span>' : t.due_date ? '<span class="chip">Due ' + esc(fmtDay(t.due_date)) + '</span>' : '') + '</div></div></div>';
+      }).join('') + '</div>';
+    }
     if (mySent.length) h += '<div class="muted small" style="margin:-4px 2px 0">' + mySent.length + (mySent.length === 1 ? ' task is' : ' tasks are') + ' waiting for approval.</div>';
     if (pending) h += '<a class="card row between" href="#/approvals" style="text-decoration:none;color:inherit;background:var(--lime)"><div><b style="font-size:17px">' + pending + (pending === 1 ? ' thing is' : ' things are') + ' waiting for your approval</b><div class="small">Tap to review</div></div>' + ICON.chev + '</a>';
     pinned.forEach(function (x) {
@@ -1541,65 +1572,299 @@
     });
   }
 
-  // ---------- recruitment ----------
-  async function viewRecruit(my) {
-    var rows = await q(sb.from('recruits').select('*').order('updated_at', { ascending: false }).limit(500));
-    if (my !== seq) return;
-    S.recCache = {}; rows.forEach(function (r) { S.recCache[r.id] = r; });
-    var m = today().slice(0, 7);
-    var onMonth = rows.filter(function (r) { return r.status === 'onboarded' && r.onboarded_at && tsDay(r.onboarded_at).slice(0, 7) === m; }).length;
-    var count = function (st) { return rows.filter(function (r) { return r.status === st; }).length; };
-    var h = '<div class="stack"><div class="row between"><div><h1 style="font-size:28px;font-weight:700">Recruitment</h1><div class="muted">New Student Leads in the pipeline</div></div>' +
-      '<button class="btn sm sky" data-action="recruit-edit" data-id="">' + ICON.plus + 'Add person</button></div>' +
-      '<div class="grid3"><div class="stat" style="background:var(--lime)"><b>' + onMonth + '</b><span style="color:var(--ink)">Onboarded this month</span></div>' +
-      '<div class="stat"><b>' + count('interested') + '</b><span>Interested</span></div><div class="stat"><b>' + count('contacted') + '</b><span>Contacted</span></div></div>';
-    ['interested', 'contacted', 'onboarded', 'not_interested'].forEach(function (st) {
-      var list = rows.filter(function (r) { return r.status === st; });
-      if (!list.length) return;
-      h += '<div class="sec-h"><h2>' + RECRUIT[st].label + ' (' + list.length + ')</h2></div><div class="card flush list">' + list.map(function (r) {
-        return '<div class="task"><div class="row between" style="align-items:flex-start"><div style="min-width:0"><div class="t-title">' + esc(r.name) + '</div>' +
-          '<div class="t-meta">' + esc([r.college, r.contact].filter(Boolean).join(' · ')) + '</div>' +
-          (r.note ? '<div class="t-details">' + esc(r.note) + '</div>' : '') +
-          '<div class="tiny muted" style="margin-top:4px">Added by ' + esc(first(nameOf(r.added_by))) + ' · updated ' + esc(fmtWhen(r.updated_at)) + '</div></div>' +
-          '<span class="chip ' + RECRUIT[r.status].cls + '">' + RECRUIT[r.status].label + '</span></div>' +
-          '<div class="acts"><label class="sr" for="rs-' + r.id + '">Status</label><select class="input" id="rs-' + r.id + '" data-action="recruit-status" data-id="' + r.id + '">' +
-          Object.keys(RECRUIT).map(function (k) { return '<option value="' + k + '"' + (k === r.status ? ' selected' : '') + '>' + RECRUIT[k].label + '</option>'; }).join('') + '</select>' +
-          '<button class="linkbtn" data-action="recruit-edit" data-id="' + r.id + '">Edit</button>' +
-          '<button class="linkbtn" style="color:var(--bad)" data-action="recruit-del" data-id="' + r.id + '">Delete</button></div></div>';
-      }).join('') + '</div>';
+  // ---------- content calendar (admins and the paid team) ----------
+  var CT_FORMATS = [['reel', 'Reel', 'Reels'], ['post', 'Post', 'Posts'], ['carousel', 'Carousel', 'Carousels'], ['story', 'Story', 'Stories'], ['short', 'Short', 'Shorts'], ['long', 'Long video', 'Long videos']];
+  var CT_FMT = {}; CT_FORMATS.forEach(function (f) { CT_FMT[f[0]] = f; });
+  var CT_STATUS = {
+    scripting: { label: 'Scripting', cls: '' },
+    shooting: { label: 'Shooting', cls: 'sky' },
+    editing: { label: 'Editing', cls: 'sky' },
+    waiting: { label: 'Waiting for approval', cls: 'warn' },
+    sent_back: { label: 'Sent back', cls: 'bad' },
+    approved: { label: 'Approved', cls: 'ok' }
+  };
+  var CT_PLAT = [['ig', 'Instagram', 'IG'], ['li', 'LinkedIn', 'LI'], ['yt', 'YouTube', 'YT']];
+  var CT_PST = { pending: 'Pending', posted: 'Posted', na: 'Not suitable' };
+  function amContent() { return !!(S.me && (S.me.is_admin || S.me.is_team)); }
+  function contentPeople() { return S.people.filter(function (p) { return p.active && (p.is_admin || p.is_team); }); }
+  function ctDone(p) { return p.status === 'approved' && CT_PLAT.every(function (x) { return p[x[0]] !== 'pending'; }); }
+  function ctStage(p) {
+    if (ctDone(p)) return 'done';
+    if (p.day < today()) return 'late';
+    if (p.status === 'approved') return 'ok';
+    if (p.status === 'waiting') return 'wait';
+    if (p.status === 'sent_back') return 'late';
+    return 'plan';
+  }
+  function ctChip(p) {
+    if (ctDone(p)) return '<span class="chip" style="background:var(--lime)">Posted</span>';
+    var s = CT_STATUS[p.status] || { label: p.status, cls: '' };
+    var late = p.day < today() ? '<span class="chip bad">Late</span>' : '';
+    return '<span class="chip ' + s.cls + '">' + esc(s.label) + '</span>' + late;
+  }
+  function ctPlatChips(p) {
+    if (p.status !== 'approved') return '';
+    return CT_PLAT.map(function (x) {
+      var v = p[x[0]];
+      return '<span class="chip ' + (v === 'posted' ? 'ok' : v === 'na' ? '' : 'warn') + '" title="' + x[1] + '">' + x[2] + ' ' + (v === 'posted' ? 'posted' : v === 'na' ? 'skip' : 'pending') + '</span>';
+    }).join('');
+  }
+  function ctRow(p) {
+    S.ctCache = S.ctCache || {}; S.ctCache[p.id] = p;
+    var who = (p.people || []).map(function (id) { return S.byId[id]; }).filter(Boolean);
+    return '<button class="ct-row" data-action="ct-open" data-id="' + p.id + '">' +
+      '<span class="ct-fmt">' + esc(CT_FMT[p.format] ? CT_FMT[p.format][1] : p.format) + '</span>' +
+      '<span style="flex:1;min-width:0;text-align:left"><span class="nm" style="display:block;font-size:14.5px">' + esc(p.title) + '</span>' +
+      '<span class="row wrap" style="gap:5px;margin-top:5px">' + ctChip(p) + ctPlatChips(p) + '</span>' +
+      (who.length ? '<span class="muted tiny" style="display:block;margin-top:4px">' + esc(who.map(function (x) { return first(x.name); }).join(', ')) + '</span>' : '') +
+      '</span><span class="muted tiny" style="white-space:nowrap">' + esc(fmtDay(p.day)) + '</span></button>';
+  }
+  function ctTally(posts, targets) {
+    var t = {};
+    CT_FORMATS.forEach(function (f) { t[f[0]] = { planned: 0, done: 0, target: targets[f[0]] || 0 }; });
+    var plat = {}; CT_PLAT.forEach(function (x) { plat[x[0]] = { posted: 0, pending: 0 }; });
+    var waiting = 0, done = 0;
+    posts.forEach(function (p) {
+      var f = t[p.format]; if (f) { f.planned++; if (ctDone(p)) f.done++; }
+      if (ctDone(p)) done++;
+      if (p.status === 'waiting') waiting++;
+      if (p.status === 'approved') CT_PLAT.forEach(function (x) { if (p[x[0]] === 'posted') plat[x[0]].posted++; else if (p[x[0]] === 'pending') plat[x[0]].pending++; });
     });
-    if (!rows.length) h += '<div class="card empty">Nobody added yet. Add everyone you approach, and move them along as they reply.</div>';
-    if (count('onboarded')) h += '<p class="muted small" style="margin:0 2px">When someone is onboarded, Vikas or Aparna adds them in Admin and creates their login.</p>';
-    $view.innerHTML = h + '</div>';
+    return { f: t, plat: plat, waiting: waiting, done: done, total: posts.length };
   }
 
-  function openRecruitForm(id) {
-    var r = id ? S.recCache[id] : { name: '', college: '', contact: '', note: '', status: 'contacted' };
-    $modal.innerHTML = '<div class="modal-bg" data-action="modal-close-bg"><form class="modal stack" id="rec-form" novalidate role="dialog" aria-modal="true" aria-labelledby="rc-h">' +
-      '<div class="row between"><h2 id="rc-h" style="font-size:20px">' + (id ? 'Edit' : 'Add a person') + '</h2><button type="button" class="btn sm" data-action="modal-close">Close</button></div>' +
-      '<div class="field"><label class="lbl" for="rc-name">Name</label><input class="input" id="rc-name" maxlength="120" value="' + esc(r.name) + '"></div>' +
-      '<div class="field"><label class="lbl" for="rc-college">College</label><input class="input" id="rc-college" maxlength="160" value="' + esc(r.college) + '"></div>' +
-      '<div class="field"><label class="lbl" for="rc-contact">Phone or Instagram (optional)</label><input class="input" id="rc-contact" maxlength="160" value="' + esc(r.contact) + '"></div>' +
-      '<div class="field"><label class="lbl" for="rc-status">Status</label><select class="input" id="rc-status">' +
-      Object.keys(RECRUIT).map(function (k) { return '<option value="' + k + '"' + (k === r.status ? ' selected' : '') + '>' + RECRUIT[k].label + '</option>'; }).join('') + '</select></div>' +
-      '<div class="field"><label class="lbl" for="rc-note">Note (optional)</label><textarea class="input" id="rc-note" maxlength="1000">' + esc(r.note) + '</textarea></div>' +
-      '<div class="err" id="rc-err" role="alert"></div><button class="btn primary big" type="submit">Save</button></form></div>';
-    document.getElementById('rc-name').focus();
-    document.getElementById('rec-form').addEventListener('submit', async function (ev) {
-      ev.preventDefault();
-      var $e = document.getElementById('rc-err'); $e.textContent = '';
-      var row = {
-        name: document.getElementById('rc-name').value.trim(), college: document.getElementById('rc-college').value.trim() || null,
-        contact: document.getElementById('rc-contact').value.trim() || null, status: document.getElementById('rc-status').value,
-        note: document.getElementById('rc-note').value.trim() || null
-      };
-      if (!row.name) { $e.textContent = 'Enter a name.'; return; }
-      try {
-        if (id) await q(sb.from('recruits').update(row).eq('id', id));
-        else await q(sb.from('recruits').insert(row));
-      } catch (er) { $e.textContent = errMsg(er); return; }
-      closeModal(); toast('Saved'); rerender();
+  async function viewContent(my) {
+    S.ct = S.ct || {};
+    var month = S.ct.month || today().slice(0, 7);
+    var from = month + '-01', to = monthEnd(month);
+    var res = await Promise.all([
+      q(sb.from('content_posts').select('*').gte('day', from).lte('day', to).order('day').order('created_at').limit(1000)),
+      q(sb.from('content_targets').select('*').eq('month', month))
+    ]);
+    if (my !== seq) return;
+    var posts = res[0], targets = {};
+    res[1].forEach(function (r) { targets[r.format] = r.target; });
+    S.ctMonthData = { month: month, posts: posts, targets: targets };
+    var tl = ctTally(posts, targets);
+    var byDay = {};
+    posts.forEach(function (p) { (byDay[p.day] = byDay[p.day] || []).push(p); });
+    var sel = S.ct.sel && S.ct.sel.slice(0, 7) === month ? S.ct.sel : (month === today().slice(0, 7) ? today() : from);
+
+    var h = '<div class="stack"><div class="row between"><div><h1 style="font-size:28px;font-weight:700">Content</h1><div class="muted">EduMoon content calendar</div></div>' +
+      '<button class="btn sm sky" data-action="ct-new" data-day="' + sel + '">' + ICON.plus + 'New post</button></div>';
+
+    // tracker
+    var fmts = CT_FORMATS.filter(function (f) { return tl.f[f[0]].planned || tl.f[f[0]].target; });
+    h += '<div class="card stack ct-track" style="gap:12px"><div class="row between"><button class="btn sm" data-action="ct-month" data-m="' + shiftMonth(month, -1) + '" aria-label="Previous month">' + ICON.left + '</button>' +
+      '<div style="text-align:center"><h2 style="font-size:18px">' + esc(monthLabel(month)) + '</h2><div class="muted small">' + tl.total + ' planned · ' + tl.done + ' posted · ' + tl.waiting + ' waiting for approval</div></div>' +
+      '<button class="btn sm" data-action="ct-month" data-m="' + shiftMonth(month, 1) + '" aria-label="Next month">' + ICON.chev + '</button></div>';
+    if (fmts.length) {
+      h += '<div class="ct-bars">' + fmts.map(function (f) {
+        var x = tl.f[f[0]], goal = x.target || x.planned, pct = goal ? Math.min(100, Math.round(x.done * 100 / goal)) : 0;
+        return '<div class="ct-bar"><div class="row between small"><b>' + esc(f[2]) + '</b><span class="muted">' + x.done + ' of ' + (x.target ? x.target + ' target' : x.planned + ' planned') + '</span></div>' +
+          '<div class="bar"><i style="width:' + pct + '%"></i></div></div>';
+      }).join('') + '</div>';
+    } else h += '<div class="muted small" style="text-align:center">Nothing planned for this month yet.</div>';
+    h += '<div class="ct-plats">' + CT_PLAT.map(function (x) {
+      var v = tl.plat[x[0]];
+      return '<div class="stat"><b>' + v.posted + '</b><span>' + x[1] + ' posted' + (v.pending ? ' · ' + v.pending + ' pending' : '') + '</span></div>';
+    }).join('') + '</div>';
+    h += '<div class="row wrap" style="gap:8px;justify-content:center">' +
+      (S.me.is_admin ? '<button class="btn sm" data-action="ct-targets">Set targets</button>' : '') +
+      (tl.done ? '<button class="btn sm primary" data-action="ct-wrap">Share month wrap-up</button>' : '') + '</div></div>';
+
+    // calendar
+    var startDow = (new Date(from + 'T00:00:00').getDay() + 6) % 7, cells = '';
+    for (var i = 0; i < startDow; i++) cells += '<div class="tc-cell empty"></div>';
+    for (var d = from; d <= to; d = addDays(d, 1)) {
+      var list = byDay[d] || [];
+      var dots = list.slice(0, 6).map(function (p) { return '<i class="ct-dot ' + ctStage(p) + '"></i>'; }).join('') + (list.length > 6 ? '<em>+' + (list.length - 6) + '</em>' : '');
+      cells += '<button class="tc-cell' + (d === sel ? ' sel' : '') + (d === today() ? ' now' : '') + '" data-action="ct-day" data-day="' + d + '" aria-label="' + esc(fmtDay(d) + ', ' + list.length + ' posts') + '">' +
+        '<span class="tc-n">' + Number(d.slice(8)) + '</span><span class="tc-dots">' + dots + '</span></button>';
+    }
+    h += '<div class="card stack"><div class="cal-head"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>' +
+      '<div class="tc-grid">' + cells + '</div>' +
+      '<div class="legend"><span><i class="ct-dot plan"></i>In progress</span><span><i class="ct-dot wait"></i>Waiting approval</span><span><i class="ct-dot ok"></i>Approved</span><span><i class="ct-dot done"></i>Posted</span><span><i class="ct-dot late"></i>Late or sent back</span></div></div>';
+
+    // list for the day, or the whole month
+    var all = !!S.ct.all;
+    var items = all ? posts : (byDay[sel] || []);
+    h += '<div class="sec-h"><h2>' + esc(all ? 'All of ' + monthLabel(month) : fmtLongDay(sel)) + '</h2>' +
+      '<button class="linkbtn" data-action="ct-all">' + (all ? 'Show one day' : 'Show whole month') + '</button></div>' +
+      '<div class="card flush list">' + (items.length ? items.map(ctRow).join('') :
+        '<div class="empty">Nothing planned' + (all ? ' this month' : ' for this day') + '. <button class="linkbtn" data-action="ct-new" data-day="' + sel + '">Add a post</button></div>') + '</div></div>';
+    $view.innerHTML = h;
+  }
+
+  async function openPost(id, day) {
+    var p = id ? (S.ctCache || {})[id] : null;
+    if (id && !p) { var rows = await q(sb.from('content_posts').select('*').eq('id', id)); p = rows[0]; if (!p) { toast('This post is gone'); return; } S.ctCache[id] = p; }
+    var isNew = !p;
+    p = p || { day: day || today(), format: 'reel', title: '', script: '', files_link: '', people: [S.me.id], status: 'scripting', ig: 'pending', li: 'pending', yt: 'pending' };
+    var adm = S.me.is_admin, approved = p.status === 'approved';
+    var canDel = !isNew && (adm || p.created_by === S.me.id);
+    var h = '<div class="modal-bg" data-action="modal-close-bg"><form class="modal stack" id="ct-form" novalidate role="dialog" aria-modal="true" aria-labelledby="ct-h">' +
+      '<div class="row between"><h2 id="ct-h" style="font-size:20px">' + (isNew ? 'New post' : 'Post') + '</h2><button type="button" class="btn sm" data-action="modal-close">Close</button></div>';
+    if (!isNew) {
+      h += '<div class="row wrap" style="gap:6px">' + ctChip(p) + '</div>';
+      if (p.status === 'sent_back' && p.feedback) h += '<div class="card" style="background:var(--badbg);box-shadow:none;padding:12px"><b>Sent back:</b> ' + esc(p.feedback) + '</div>';
+      h += '<div class="muted tiny">Last edited by ' + esc(firstOf(p.updated_by)) + ', ' + esc(fmtWhen(p.updated_at)) + '</div>';
+    }
+    h += '<div class="grid2"><div class="field"><label class="lbl" for="ct-day">Date</label><input class="input" id="ct-day" type="date" value="' + esc(p.day) + '"></div>' +
+      '<div class="field"><label class="lbl" for="ct-fmt">Format</label><select class="input" id="ct-fmt">' + CT_FORMATS.map(function (f) {
+        return '<option value="' + f[0] + '"' + (f[0] === p.format ? ' selected' : '') + '>' + f[1] + '</option>';
+      }).join('') + '</select></div></div>' +
+      '<div class="field"><label class="lbl" for="ct-title">Title</label><input class="input" id="ct-title" maxlength="200" value="' + esc(p.title) + '" placeholder="e.g. 3 AI tools every student needs"></div>' +
+      '<div class="field"><label class="lbl" for="ct-script">Script</label><textarea class="input ct-script" id="ct-script" maxlength="20000" placeholder="Hook, lines, caption...">' + esc(p.script || '') + '</textarea></div>' +
+      '<div class="field"><label class="lbl" for="ct-files">Files link (Google Drive)</label><input class="input" id="ct-files" maxlength="500" value="' + esc(p.files_link || '') + '" placeholder="Raw footage or edit"></div>' +
+      (p.files_link ? '<a class="linkbtn" style="align-self:flex-start;margin-top:-6px" href="' + esc(/^https?:\/\//i.test(p.files_link) ? p.files_link : 'https://' + p.files_link) + '" target="_blank" rel="noopener">Open files</a>' : '') +
+      '<fieldset class="field" style="border:0;padding:0;margin:0"><legend class="lbl">Who is on it</legend><div class="row wrap" style="gap:6px">' +
+      contentPeople().map(function (x) {
+        var on = (p.people || []).indexOf(x.id) >= 0;
+        return '<label class="pick"><input type="checkbox" name="ct-who" value="' + x.id + '"' + (on ? ' checked' : '') + '> ' + esc(first(x.name)) + '</label>';
+      }).join('') + '</div></fieldset>';
+
+    if (approved) {
+      h += '<div class="stack" style="gap:8px"><div class="lbl">Platforms</div>' + CT_PLAT.map(function (x) {
+        var k = x[0], v = p[k];
+        return '<div class="ct-plat"><div class="row between"><b>' + x[1] + '</b><select class="input sm" id="ct-' + k + '" aria-label="' + x[1] + '">' +
+          Object.keys(CT_PST).map(function (s) { return '<option value="' + s + '"' + (s === v ? ' selected' : '') + '>' + CT_PST[s] + '</option>'; }).join('') + '</select></div>' +
+          (v === 'posted' ? '<div class="muted tiny">Posted by ' + esc(firstOf(p[k + '_by'])) + ', ' + esc(fmtWhen(p[k + '_at'])) + '</div>' : '') +
+          '<input class="input" id="ct-' + k + '-link" maxlength="500" placeholder="' + x[1] + ' link (optional)" value="' + esc(p[k + '_link'] || '') + '"></div>';
+      }).join('') + '</div>';
+    }
+    h += '<div class="err" id="ct-err" role="alert"></div>';
+
+    // stage buttons
+    var stages = '';
+    if (isNew) stages = '<button class="btn primary big" type="submit">Save post</button>';
+    else {
+      stages = '<button class="btn primary big" type="submit">Save</button>';
+      if (!approved) {
+        var nexts = ['scripting', 'shooting', 'editing'].filter(function (s) { return s !== p.status; });
+        stages += '<div class="lbl" style="margin-top:4px">Move to</div><div class="row wrap" style="gap:6px">' +
+          nexts.map(function (s) { return '<button type="button" class="btn sm" data-action="ct-stage" data-s="' + s + '">' + CT_STATUS[s].label + '</button>'; }).join('') +
+          (p.status !== 'waiting' ? '<button type="button" class="btn sm sky" data-action="ct-stage" data-s="waiting">Send for approval</button>' : '') + '</div>';
+      }
+      if (adm && (p.status === 'waiting' || p.status === 'sent_back' || p.status === 'editing' || p.status === 'shooting' || p.status === 'scripting')) {
+        stages += '<div class="grid2"><button type="button" class="btn primary" data-action="ct-stage" data-s="approved">Approve</button>' +
+          '<button type="button" class="btn danger" data-action="ct-back">Send back</button></div>' +
+          '<div class="inline-box" data-box="ct-back" hidden><label class="lbl" for="ct-fb">What should they fix?</label><input class="input" id="ct-fb" maxlength="500">' +
+          '<button type="button" class="btn sm danger" data-action="ct-back-confirm">Send back</button></div>';
+      }
+      if (adm && approved) stages += '<button type="button" class="linkbtn" style="align-self:flex-start" data-action="ct-stage" data-s="editing">Undo approval</button>';
+      stages += '<div class="row wrap" style="gap:8px"><button type="button" class="btn sm" data-action="ct-dup">Duplicate</button>' +
+        (canDel ? '<button type="button" class="btn sm danger" data-action="ct-del">Delete</button>' : '') + '</div>';
+    }
+    h += stages;
+    if (!isNew) h += '<div class="stack" style="gap:8px"><div class="lbl">Comments</div><div id="ct-comments" class="stack" style="gap:6px"><div class="muted small">Loading...</div></div>' +
+      '<div class="row" style="gap:6px"><label class="sr" for="ct-cm">Write a comment</label><input class="input" id="ct-cm" maxlength="2000" placeholder="e.g. Hook is weak"><button type="button" class="btn sm" data-action="ct-comment">Post</button></div>' +
+      '<details><summary class="small" style="cursor:pointer;font-weight:600">History</summary><div id="ct-hist" class="stack" style="gap:4px;margin-top:8px"></div></details></div>';
+    h += '</form></div>';
+    $modal.innerHTML = h;
+    S.ctOpen = { id: isNew ? null : p.id, post: p };
+    if (isNew) document.getElementById('ct-title').focus();
+    document.getElementById('ct-form').addEventListener('submit', function (ev) { ev.preventDefault(); savePost({}); });
+    if (!isNew) loadPostExtras(p.id);
+  }
+  function postFields() {
+    var row = {
+      day: document.getElementById('ct-day').value,
+      format: document.getElementById('ct-fmt').value,
+      title: document.getElementById('ct-title').value.trim(),
+      script: document.getElementById('ct-script').value.trim() || null,
+      files_link: document.getElementById('ct-files').value.trim() || null,
+      people: [].map.call(document.querySelectorAll('input[name=ct-who]:checked'), function (x) { return x.value; })
+    };
+    CT_PLAT.forEach(function (x) {
+      var s = document.getElementById('ct-' + x[0]);
+      if (s) { row[x[0]] = s.value; row[x[0] + '_link'] = document.getElementById('ct-' + x[0] + '-link').value.trim() || null; }
     });
+    return row;
+  }
+  async function savePost(extra) {
+    var $e = document.getElementById('ct-err'); $e.textContent = '';
+    var row = postFields();
+    if (!row.title) { $e.textContent = 'Give the post a title.'; return false; }
+    if (!row.day) { $e.textContent = 'Pick a date.'; return false; }
+    Object.keys(extra).forEach(function (k) { row[k] = extra[k]; });
+    // platforms can only be marked once the post is approved
+    if (row.status && row.status !== 'approved') CT_PLAT.forEach(function (x) { delete row[x[0]]; });
+    try {
+      if (S.ctOpen.id) await q(sb.from('content_posts').update(row).eq('id', S.ctOpen.id));
+      else await q(sb.from('content_posts').insert(row));
+    } catch (er) { $e.textContent = errMsg(er); return false; }
+    S.ct = S.ct || {}; S.ct.sel = row.day; S.ct.month = row.day.slice(0, 7);
+    closeModal(); toast(extra.status === 'approved' ? 'Approved' : extra.status === 'waiting' ? 'Sent for approval' : extra.status === 'sent_back' ? 'Sent back' : 'Saved');
+    rerender();
+    return true;
+  }
+  async function loadPostExtras(pid) {
+    var res = await Promise.all([
+      q(sb.from('content_comments').select('*').eq('post_id', pid).order('created_at')),
+      q(sb.from('content_history').select('*').eq('post_id', pid).order('at', { ascending: false }).limit(60))
+    ]);
+    var $c = document.getElementById('ct-comments'), $h = document.getElementById('ct-hist');
+    if (!$c || !S.ctOpen || S.ctOpen.id !== pid) return;
+    $c.innerHTML = res[0].length ? res[0].map(function (c) {
+      return '<div class="ct-cm"><b>' + esc(firstOf(c.author)) + '</b> <span class="muted tiny">' + esc(fmtWhen(c.created_at)) + '</span><div>' + esc(c.body) + '</div></div>';
+    }).join('') : '<div class="muted small">No comments yet.</div>';
+    $h.innerHTML = res[1].map(function (x) {
+      var what = x.kind === 'created' ? 'created the post' :
+        x.kind === 'status' ? 'moved it to ' + ((CT_STATUS[x.detail] || { label: x.detail }).label) :
+        x.kind === 'script' ? 'edited the script' :
+        x.kind === 'details' ? 'edited the details' :
+        (CT_PLAT.filter(function (pl) { return pl[0] === x.kind; })[0] || [0, x.kind])[1] + ': ' + (CT_PST[x.detail] || x.detail);
+      return '<div class="small"><b>' + esc(firstOf(x.person)) + '</b> ' + esc(what) + ' <span class="muted tiny">' + esc(fmtWhen(x.at)) + '</span></div>';
+    }).join('');
+  }
+  async function dupPost() {
+    var p = S.ctOpen.post;
+    var row = { day: addDays(p.day, 7), format: p.format, title: p.title + ' (copy)', script: p.script, files_link: null, people: p.people || [] };
+    try { await q(sb.from('content_posts').insert(row)); } catch (er) { document.getElementById('ct-err').textContent = errMsg(er); return; }
+    S.ct.sel = row.day; S.ct.month = row.day.slice(0, 7);
+    closeModal(); toast('Copied to ' + fmtDay(row.day)); rerender();
+  }
+  function openTargets() {
+    var d = S.ctMonthData;
+    $modal.innerHTML = '<div class="modal-bg" data-action="modal-close-bg"><form class="modal stack" id="tg-form" novalidate role="dialog" aria-modal="true" aria-labelledby="tg-h">' +
+      '<div class="row between"><h2 id="tg-h" style="font-size:20px">Targets for ' + esc(monthLabel(d.month)) + '</h2><button type="button" class="btn sm" data-action="modal-close">Close</button></div>' +
+      '<div class="grid2">' + CT_FORMATS.map(function (f) {
+        return '<div class="field"><label class="lbl" for="tg-' + f[0] + '">' + f[2] + '</label><input class="input" id="tg-' + f[0] + '" type="number" min="0" max="999" inputmode="numeric" value="' + (d.targets[f[0]] || '') + '" placeholder="0"></div>';
+      }).join('') + '</div><div class="err" id="tg-err" role="alert"></div><button class="btn primary big" type="submit">Save targets</button></form></div>';
+    document.getElementById('tg-form').addEventListener('submit', async function (ev) {
+      ev.preventDefault();
+      var up = [], del = [];
+      CT_FORMATS.forEach(function (f) {
+        var v = parseInt(document.getElementById('tg-' + f[0]).value, 10);
+        if (v > 0) up.push({ month: d.month, format: f[0], target: Math.min(v, 999) }); else del.push(f[0]);
+      });
+      try {
+        if (up.length) await q(sb.from('content_targets').upsert(up));
+        if (del.length) await q(sb.from('content_targets').delete().eq('month', d.month).in('format', del));
+      } catch (er) { document.getElementById('tg-err').textContent = errMsg(er); return; }
+      closeModal(); toast('Targets saved'); rerender();
+    });
+  }
+  function wrapCardData() {
+    var d = S.ctMonthData, tl = ctTally(d.posts, d.targets);
+    var parts = CT_FORMATS.filter(function (f) { return tl.f[f[0]].done; }).map(function (f) { var n = tl.f[f[0]].done; return n + ' ' + (n === 1 ? f[1].toLowerCase() : f[2].toLowerCase()); });
+    var plats = CT_PLAT.filter(function (x) { return tl.plat[x[0]].posted; }).map(function (x) { return x[1] + ' ' + tl.plat[x[0]].posted; });
+    return {
+      p: null, logoPhoto: true, name: 'EduMoon', idLine: 'Content wrap-up', college: monthLabel(d.month),
+      pill: 'MONTH WRAP-UP', kicker: 'This month we posted', title: parts.join(' · ') || 'Content',
+      withLine: plats.join(' · '), big: String(tl.done), bigLabel: tl.done === 1 ? 'piece of content' : 'pieces of content',
+      foot: 'theedumoon.com'
+    };
+  }
+  // posts that count as worked days: approved work, on the day it was sent for approval
+  function contentDays(posts, pid) {
+    var out = {};
+    (posts || []).forEach(function (p) {
+      if (p.status !== 'approved' || (p.people || []).indexOf(pid) < 0) return;
+      out[tsDay(p.submitted_at) || tsDay(p.approved_at) || p.day] = true;
+    });
+    return out;
   }
 
   // ---------- new for you ----------
@@ -1727,8 +1992,9 @@
     if (t.due_date && t.due_date < t0) msg += '. It is ' + daysBetween(t.due_date, t0) + ' days overdue';
     else if (t.due_date) msg += ', due ' + fmtDay(t.due_date);
     msg += '. Please update it on the EduMoon Team portal: ' + location.origin + location.pathname;
-    var w = window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener');
-    if (!w) {
+    var w = window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
+    if (w) { try { w.opener = null; } catch (e) { /* ignore */ } }
+    else {
       try { navigator.clipboard.writeText(msg); toast('Reminder copied. Paste it in WhatsApp.'); } catch (e) { toast('Could not open WhatsApp'); }
     }
   }
@@ -1750,14 +2016,14 @@
     while (c.measureText(text).width > maxW && f > minSize) { f -= 2; c.font = weight + ' ' + f + 'px "Space Grotesk", sans-serif'; }
     return f;
   }
-  var INK = '#16132B', VIOLET = '#6C47FF', LIME = '#C4F23A', PINK = '#FF7AC6', CREAM = '#FFF8EC', PEACH = '#FFB86B';
+  var INK = '#16132B', VIOLET = '#6C47FF', LIME = '#C4F23A', PINK = '#FF7AC6', CREAM = '#FFF8EC';
   async function drawCard(cv, d, square) {
     var W = 1080, H = square ? 1080 : 1920;
     cv.width = W; cv.height = H;
     var c = cv.getContext('2d');
     try { await document.fonts.load('700 60px "Space Grotesk"'); await document.fonts.load('500 30px "Space Grotesk"'); } catch (e) { /* fallback font */ }
-    var photo = d.p && d.p.photo ? await loadImg('assets/photos/' + d.p.photo + '?v=2') : null;
     var logo = await loadImg('assets/logo.png');
+    var photo = d.logoPhoto ? logo : d.p && d.p.photo ? await loadImg('assets/photos/' + d.p.photo + '?v=2') : null;
     c.fillStyle = VIOLET; c.fillRect(0, 0, W, H);
     c.lineWidth = 6; c.strokeStyle = INK;
     c.fillStyle = PINK; c.beginPath(); c.arc(W - 60, square ? 40 : 120, 230, 0, Math.PI * 2); c.fill(); c.stroke();
@@ -1775,13 +2041,13 @@
     if (photo) {
       var sz = Math.min(photo.width, photo.height);
       c.drawImage(photo, (photo.width - sz) / 2, (photo.height - sz) / 2, sz, sz, px - pr, py - pr, pr * 2, pr * 2);
-    } else { c.fillStyle = LIME; c.fillRect(px - pr, py - pr, pr * 2, pr * 2); c.fillStyle = INK; c.font = '700 ' + Math.round(pr * 0.8) + 'px "Space Grotesk", sans-serif'; c.textAlign = 'center'; c.fillText(initials(d.p ? d.p.name : '?'), px, py + 4); c.textAlign = 'left'; }
+    } else { c.fillStyle = LIME; c.fillRect(px - pr, py - pr, pr * 2, pr * 2); c.fillStyle = INK; c.font = '700 ' + Math.round(pr * 0.8) + 'px "Space Grotesk", sans-serif'; c.textAlign = 'center'; c.fillText(initials(d.name || (d.p ? d.p.name : '?')), px, py + 4); c.textAlign = 'left'; }
     c.restore(); c.beginPath(); c.arc(px, py, pr, 0, Math.PI * 2); c.lineWidth = 8; c.stroke();
     // text block
     var tx, ty, tw, center = !square;
     if (square) { tx = px + pr + 50; ty = cy + 110; tw = cx + cw - 60 - tx; } else { tx = W / 2; ty = py + pr + 110; tw = cw - 120; }
     c.textAlign = center ? 'center' : 'left'; c.textBaseline = 'alphabetic';
-    c.fillStyle = INK; fitFont(c, d.p ? d.p.name : '', 700, square ? 56 : 84, 36, tw); c.fillText(d.p ? d.p.name : '', tx, ty);
+    c.fillStyle = INK; var nm = d.name || (d.p ? d.p.name : ''); fitFont(c, nm, 700, square ? 56 : 84, 36, tw); c.fillText(nm, tx, ty);
     ty += square ? 52 : 75; c.fillStyle = '#4A4566'; c.font = '600 ' + (square ? 30 : 42) + 'px "Space Grotesk", sans-serif';
     c.fillText(d.idLine, tx, ty);
     ty += square ? 44 : 62; c.font = '500 ' + (square ? 28 : 38) + 'px "Space Grotesk", sans-serif';
@@ -1796,7 +2062,7 @@
     c.fillStyle = INK; c.textAlign = 'center'; c.fillText(d.pill, pxl + pw / 2, ty - ph / 2 + (square ? 26 : 30)); c.textAlign = center ? 'center' : 'left';
     ty += square ? 70 : 120;
     c.fillStyle = '#4A4566'; c.font = '600 ' + (square ? 32 : 46) + 'px "Space Grotesk", sans-serif'; c.fillText(d.kicker, tx, ty);
-    ty += square ? 64 : 100; c.fillStyle = INK; if (square) c.font = '700 58px "Space Grotesk", sans-serif'; else fitFont(c, d.title, 700, 96, 64, tw);
+    ty += square ? 64 : 100; c.fillStyle = INK; if (square) c.font = '700 58px "Space Grotesk", sans-serif'; else fitFont(c, d.title, 700, 96, 56, tw);
     wrap(c, d.title, tw, 2).forEach(function (l) { c.fillText(l, tx, ty); ty += square ? 66 : 108; });
     if (d.withLine) { c.font = '600 ' + (square ? 30 : 38) + 'px "Space Grotesk", sans-serif'; c.fillStyle = '#4A4566'; c.fillText(d.withLine, tx, ty - (square ? 12 : 20)); ty += square ? 40 : 50; }
     ty += 20;
@@ -1838,12 +2104,13 @@
       '<div class="grid2"><button class="btn primary big" data-action="share-go">Share</button><button class="btn big" data-action="share-dl">Download</button></div>' +
       '<p class="muted tiny" style="margin:0">Post it on your WhatsApp status or Instagram story and tag EduMoon.</p></div></div>';
     await drawCard(document.getElementById('share-cv'), d, false);
+    S.share.blob = await shareBlob();
   }
   function shareBlob() {
     return new Promise(function (ok) { document.getElementById('share-cv').toBlob(ok, 'image/png'); });
   }
   async function shareGo() {
-    var blob = await shareBlob();
+    var blob = S.share.blob || await shareBlob();
     var file = new File([blob], S.share.name + '.png', { type: 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       try { await navigator.share({ files: [file], text: 'Proud to be an EduMoon Student Lead' }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
@@ -1961,6 +2228,32 @@
     if (a === 'signout') { await sb.auth.signOut(); return; }
     if (a === 'more') { openMore(); return; }
     if (a === 'ci-edit') { openCheckinEdit(id); return; }
+    if (a === 'ct-new') { await openPost(null, el.getAttribute('data-day') || today()); return; }
+    if (a === 'ct-open') { await openPost(id); return; }
+    if (a === 'ct-month') { S.ct = S.ct || {}; S.ct.month = el.getAttribute('data-m'); S.ct.sel = null; route(); return; }
+    if (a === 'ct-day') { S.ct = S.ct || {}; S.ct.sel = el.getAttribute('data-day'); S.ct.all = false; route(); return; }
+    if (a === 'ct-all') { S.ct = S.ct || {}; S.ct.all = !S.ct.all; route(); return; }
+    if (a === 'ct-stage') { el.disabled = true; if (!(await savePost({ status: el.getAttribute('data-s') }))) el.disabled = false; return; }
+    if (a === 'ct-back') { var bx = document.querySelector('[data-box=ct-back]'); bx.hidden = !bx.hidden; if (!bx.hidden) document.getElementById('ct-fb').focus(); return; }
+    if (a === 'ct-back-confirm') {
+      var ctFb = document.getElementById('ct-fb').value.trim();
+      if (!ctFb) { document.getElementById('ct-fb').focus(); return; }
+      await savePost({ status: 'sent_back', feedback: ctFb }); return;
+    }
+    if (a === 'ct-dup') { await dupPost(); return; }
+    if (a === 'ct-del') {
+      if (!el.classList.contains('armed')) { el.classList.add('armed'); el.textContent = 'Tap again to delete'; return; }
+      try { await q(sb.from('content_posts').delete().eq('id', S.ctOpen.id)); } catch (er) { document.getElementById('ct-err').textContent = errMsg(er); return; }
+      closeModal(); toast('Post deleted'); rerender(); return;
+    }
+    if (a === 'ct-comment') {
+      var cm = document.getElementById('ct-cm'), cmBody = cm.value.trim();
+      if (!cmBody) { cm.focus(); return; }
+      try { await q(sb.from('content_comments').insert({ post_id: S.ctOpen.id, author: S.me.id, body: cmBody })); } catch (er) { document.getElementById('ct-err').textContent = errMsg(er); return; }
+      cm.value = ''; loadPostExtras(S.ctOpen.id); return;
+    }
+    if (a === 'ct-targets') { openTargets(); return; }
+    if (a === 'ct-wrap') { var wm = S.ctMonthData.month; await openShare(wrapCardData(), 'edumoon-content-' + wm); return; }
     if (a === 'alerts-seen') { markSeen(); rerender(); return; }
     if (a === 'pf-filter') { S.pfFilter = el.getAttribute('data-f'); route(); return; }
     if (a === 'pf-all') { S.pfAll = !S.pfAll; route(); return; }
@@ -1970,10 +2263,12 @@
     if (a === 'share-size') {
       var sq = el.getAttribute('data-s') === 'square'; S.share.square = sq;
       [].forEach.call(el.parentNode.children, function (b) { var on = b === el; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
-      await drawCard(document.getElementById('share-cv'), S.share.d, sq); return;
+      S.share.blob = null;
+      await drawCard(document.getElementById('share-cv'), S.share.d, sq);
+      S.share.blob = await shareBlob(); return;
     }
     if (a === 'share-go') { await shareGo(); return; }
-    if (a === 'share-dl') { shareDownload(await shareBlob()); return; }
+    if (a === 'share-dl') { shareDownload(S.share.blob || await shareBlob()); return; }
     if (a === 'home-done') {
       var selfVerify = canVerify(S.me);
       if (await act(function () { return q(sb.from('tasks').update({ status: selfVerify ? 'done' : 'submitted' }).eq('id', id)); }, el)) {
@@ -1988,7 +2283,6 @@
     if (a === 'ev-filter') { S.evFilter = el.getAttribute('data-f'); route(); return; }
     if (a === 'lb-period') { S.lbPeriod = el.getAttribute('data-p'); route(); return; }
     if (a === 'plan-edit') { openPlanForm(id || null); return; }
-    if (a === 'recruit-edit') { openRecruitForm(id || null); return; }
     if (a === 'export') { await act(openExport, el); el.disabled = false; return; }
     if (a === 'export-copy') {
       var ta = document.getElementById('ex-text');
@@ -2011,9 +2305,9 @@
       if (await act(function () { return q(sb.from('events').update({ status: 'sent_back', feedback: efb }).eq('id', id)); }, el)) { toast('Sent back'); rerender(); }
       return;
     }
-    if (a === 'ev-delete' || a === 'plan-del' || a === 'idea-del' || a === 'recruit-del') {
+    if (a === 'ev-delete' || a === 'plan-del' || a === 'idea-del') {
       if (el.getAttribute('data-sure') !== '1') { el.setAttribute('data-sure', '1'); el.textContent = 'Tap again to delete'; return; }
-      var tbl = { 'ev-delete': 'events', 'plan-del': 'plans', 'idea-del': 'ideas', 'recruit-del': 'recruits' }[a];
+      var tbl = { 'ev-delete': 'events', 'plan-del': 'plans', 'idea-del': 'ideas' }[a];
       if (await act(function () { return q(sb.from(tbl).delete().eq('id', id)); }, el)) { closeModal(); toast('Deleted'); rerender(); }
       return;
     }
@@ -2136,10 +2430,6 @@
     var id = el.getAttribute('data-id');
     if (ca === 'idea-status') {
       if (await act(function () { return q(sb.from('ideas').update({ status: el.value }).eq('id', id)); })) toast('Updated');
-      return;
-    }
-    if (ca === 'recruit-status') {
-      if (await act(function () { return q(sb.from('recruits').update({ status: el.value }).eq('id', id)); })) { toast('Updated'); rerender(); }
       return;
     }
     if (ca !== 'task-status') return;
