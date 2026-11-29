@@ -1,6 +1,6 @@
 # EduMoon Team Portal - Handoff
 
-Read this first in any new chat about the portal. It explains what the portal is, how it is built, the rules for working on it, and where things stand. Last updated 29 November 2026, version v11.
+Read this first in any new chat about the portal. It explains what the portal is, how it is built, the rules for working on it, and where things stand. Last updated 29 November 2026, version v12.
 
 ## 1. What it is
 
@@ -34,7 +34,7 @@ These are Vikas's standing rules:
 ## 3. How it is built
 
 - **Front end:** a plain HTML, CSS and JavaScript single-page app with no build step. It is hosted on GitHub Pages and uses hash routes such as `#/home`, `#/person/<id>` and `#/events`.
-  - `index.html` loads the files with a cache number, `?v=11`. Bump this number on every update so phones get the new files.
+  - `index.html` loads the files with a cache number, `?v=12`. Bump this number on every update so phones get the new files.
   - `assets/app.js` is the whole app (about 2,500 lines).
   - `assets/style.css` is the theme.
   - `assets/config.js` holds the Supabase URL and publishable key. That key is meant to be public.
@@ -59,8 +59,9 @@ These are Vikas's standing rules:
 6. `upgrade-5.sql`: renames Sultana's event to "Copycat".
 7. `upgrade-6.sql`: photos for Sruthi and Spandana.
 8. `upgrade-7.sql`: content calendar tables and rules, and lets the paid team give tasks to Aparna.
+9. `upgrade-8.sql`: removes approval from the content calendar. Anyone of the five can add, edit, mark posted or delete.
 
-The next database change should be `upgrade-8.sql`.
+The next database change should be `upgrade-9.sql`.
 
 ## 4. People and who sees what
 
@@ -133,15 +134,14 @@ Student Leads include Pothula Harshita, Raga Harshitha, Sultana, Sofiya, Sundar,
   - point rules
   - off days
   - Export for Chapters, which produces text to update the Chapters site by hand
-- **Content (v11):** the EduMoon content calendar, for the five people above.
-  - Month view with back and forward arrows. A tracker at the top shows posts done per format against monthly targets (set by admins with Set targets) and counts per platform.
-  - Each post has date, format (reel, post, carousel, story, short, long video), title, script, files link (Google Drive) and who is on it.
-  - Stages: Scripting, Shooting, Editing, Waiting for approval, then Approved by Vikas or Aparna only, or Sent back with a note. Content waiting for approval also shows on the Approvals page and in its count.
-  - Once approved, Instagram, LinkedIn and YouTube each get Pending, Posted (who and when are saved) or Not suitable, plus a link. A post counts as Posted when no platform is Pending.
-  - Every post shows Last edited by, a full history (`content_history`, written by a database trigger) and comments.
-  - Duplicate copies a post one week later. A "Share month wrap-up" card uses the share card design.
-  - Home shows "Today's content" (today and tomorrow) for the five people.
-  - Approved content counts as a worked day for everyone on the post, on the day it was sent for approval.
+- **Content:** the EduMoon content calendar, a shared planner for the five people above. There is no approval (removed in v12, at Vikas's request).
+  - Month view with back and forward arrows. Each day box shows a tag per post, coloured by format, with the initials of who it is assigned to.
+  - Tapping a day opens a pop-up with every post for that day: format, title, description, assigned to, added by, and one-tap Mark posted or Not suitable for Instagram, LinkedIn and YouTube. Empty days show "Assign now".
+  - A "This week" list (Monday to Sunday) sits under the calendar, and the whole month can be shown as a list.
+  - A tracker at the top shows posts fully posted per format against monthly targets (set by admins with Set targets) and counts per platform. A post counts as posted when no platform is waiting to upload.
+  - Each post has date, format (reel, post, carousel, story, short, long video), title, description and script, files link and assigned to. It shows Added by, Last edited by, a full history (`content_history`, written by a database trigger) and comments. Duplicate copies a post one week later. "Share month wrap-up" makes a share card.
+  - Home shows "Today's content" with the same one-tap buttons, plus tomorrow's posts.
+  - The content calendar does NOT affect anyone's work calendar. Worked days come only from daily check-ins (and approved tasks, plus events for Student Leads). The old `status`, `approved_by` and related columns in `content_posts` are unused since v12.
 - **Ideas board and plans:** suggestions with votes and replies, and EduMoon plans such as Innovation Challenge Season 4, Vibe Hackathon (December 2026) and Tech leads cohort (December 2026).
 - **Removed on purpose:** Recruit (code fully removed in v11), streaks, the duplicate "Hosted an event" option on check-in, and password change.
 - **v11 fixes:** the Team page "days this month" now counts approved check-ins, events, finished tasks and content; share cards prepare the picture before the tap so iPhone sharing works; Remind no longer says "copied" when WhatsApp opens; the idea upvote highlight on Home works for Student Leads.
